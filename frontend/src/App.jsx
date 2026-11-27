@@ -56,6 +56,13 @@ function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
+    if (isRunningInAndroidApp()) {
+      document.documentElement.classList.add('is-android-app');
+      document.body.classList.add('is-android-app');
+    }
+  }, []);
+
+  useEffect(() => {
     if (!isMobileMenuOpen) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') setIsMobileMenuOpen(false);
@@ -793,6 +800,33 @@ Tenha um dia incrível e cheio de alegrias!`);
     setIsSendingReset(true);
     setAuthFeedback(null);
     try {
+      // Verifica no Firestore se o e-mail realmente está cadastrado antes de enviar
+      try {
+        let emailExists = false;
+        const exactSnap = await getDoc(doc(db, 'users', cleanEmail));
+        if (exactSnap.exists()) {
+          emailExists = true;
+        } else {
+          const allSnap = await getDocs(collection(db, 'users'));
+          emailExists = allSnap.docs.some(d => {
+            const data = d.data();
+            return (data.email || d.id || '').trim().toLowerCase() === cleanEmail;
+          });
+        }
+        if (!emailExists) {
+          setAuthFeedback({
+            type: 'error',
+            title: 'E-mail não cadastrado',
+            text: `Não encontramos nenhuma conta cadastrada com o e-mail "${cleanEmail}". Verifique se digitou corretamente ou crie sua conta na aba "Cadastrar".`
+          });
+          setIsSendingReset(false);
+          return;
+        }
+      } catch (checkErr) {
+        // Se as regras de segurança do Firestore bloquearem leitura sem login, segue o fluxo normal do Firebase Auth
+        console.warn('Verificação prévia de e-mail indisponível sem login:', checkErr?.code || checkErr);
+      }
+
       auth.languageCode = 'pt-BR';
       await sendPasswordResetEmail(auth, cleanEmail);
       setLoginData(prev => ({ ...prev, email: cleanEmail, password: '' }));
@@ -1660,7 +1694,10 @@ Tenha um dia incrível e cheio de alegrias!`);
     { id: 'pedidos', title: 'Pedidos Solicitados', subtitle: 'Pedidos abertos', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
     { id: 'sistema', title: 'Sistema', subtitle: 'Configurações gerais', Icon: IconSettings },
   ];
-  const activeTabInfo = navTabs.find(t => t.id === activeTab) || navTabs[1];
+  const activeTabInfo = activeTab === 'hub'
+    ? { id: 'hub', title: 'Menu & Perfil', subtitle: 'Sua conta e módulos' }
+    : (navTabs.find(t => t.id === activeTab) || navTabs[1]);
+  const insideApp = isRunningInAndroidApp();
 
   const handleOpenProfileModal = () => {
     setTempProfile({
@@ -1680,18 +1717,9 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   return (
-    <div className="app-container">
-      {/* Mobile Topbar (somente celular <= 767px) */}
+    <div className={`app-container ${insideApp ? 'is-android-app' : ''}`}>
+      {/* Mobile App Topbar (sem hambúrguer — navegação 100% pela barra inferior e avatar) */}
       <div className="mobile-topbar">
-        <button
-          type="button"
-          className="mobile-menu-trigger"
-          onClick={() => setIsMobileMenuOpen(true)}
-          aria-label="Abrir menu de navegação"
-        >
-          <IconMenu size={22} />
-        </button>
-
         <div className="mobile-topbar-brand">
           <img src={logo} alt="Logo GESTE" className="mobile-topbar-logo" />
           <div className="mobile-topbar-titles">
@@ -1700,134 +1728,41 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         </div>
 
-        <button
-          type="button"
-          className="mobile-topbar-bell"
-          onClick={() => setShowNotifications(true)}
-          aria-label="Alertas e notificações"
-        >
-          <IconBell size={20} />
-          {lowStockAlertsCount > 0 && (
-            <span className="mobile-bell-badge">{lowStockAlertsCount}</span>
-          )}
-        </button>
+        <div className="mobile-topbar-actions">
+          <button
+            type="button"
+            className="mobile-topbar-bell"
+            onClick={() => setShowNotifications(true)}
+            aria-label="Alertas e notificações"
+          >
+            <IconBell size={20} />
+            {lowStockAlertsCount > 0 && (
+              <span className="mobile-bell-badge">{lowStockAlertsCount}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="mobile-topbar-avatar"
+            onClick={() => {
+              setActiveTab('hub');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            aria-label="Meu Perfil e Menu"
+          >
+            {profileImage ? (
+              <img src={profileImage} alt="Perfil" />
+            ) : (
+              (currentUser.name || 'G').charAt(0).toUpperCase()
+            )}
+          </button>
+        </div>
       </div>
-
-      {/* Mobile Sidebar Drawer (modelo clean inspirado na referência, nas cores GESTE) */}
-      <div
-        className={`mobile-drawer-backdrop ${isMobileMenuOpen ? 'open' : ''}`}
-        onClick={() => setIsMobileMenuOpen(false)}
-        aria-hidden={!isMobileMenuOpen}
-      />
-      <aside
-        className={`mobile-sidebar-drawer ${isMobileMenuOpen ? 'open' : ''}`}
-        aria-label="Menu principal"
-      >
-        <div className="mobile-sidebar-header">
-          <button
-            type="button"
-            className="mobile-drawer-close"
-            onClick={() => setIsMobileMenuOpen(false)}
-            aria-label="Fechar menu"
-          >
-            <IconClose size={18} />
-          </button>
-          <div className="mobile-sidebar-brand">
-            <img src={logo} alt="Logo GESTE" className="mobile-sidebar-logo" />
-            <div className="mobile-sidebar-brand-title">GESTE</div>
-            <div className="mobile-sidebar-brand-sub">CONTROLE DE ESTOQUE</div>
-          </div>
-        </div>
-
-        <nav className="mobile-sidebar-nav">
-          {navTabs.map(({ id, title, Icon, hasBadge }) => {
-            const isActive = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`mobile-sidebar-item ${isActive ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab(id);
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                <Icon size={19} className="mobile-sidebar-icon" />
-                <span className="mobile-sidebar-label">{title}</span>
-                {hasBadge && <span className="mobile-sidebar-dot" />}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="mobile-sidebar-footer">
-          <div className="mobile-sidebar-user-card">
-            <button
-              type="button"
-              className="mobile-sidebar-avatar"
-              onClick={() => fileInputRef.current?.click()}
-              title="Alterar foto de perfil"
-            >
-              {profileImage ? (
-                <img src={profileImage} alt="Perfil" />
-              ) : (
-                (currentUser.name || 'G').charAt(0).toUpperCase()
-              )}
-            </button>
-            <div
-              className="mobile-sidebar-user-info"
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                handleOpenProfileModal();
-              }}
-            >
-              <div className="mobile-sidebar-user-name">{currentUser.name}</div>
-              <div className="mobile-sidebar-user-role">{currentUser.role || 'Vendedor'}</div>
-            </div>
-            <button
-              type="button"
-              className="mobile-sidebar-settings-btn"
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                handleOpenProfileModal();
-              }}
-              aria-label="Editar perfil"
-              title="Editar perfil"
-            >
-              <IconSettings size={18} />
-            </button>
-          </div>
-
-          {!isRunningInAndroidApp() && (
-            <a
-              href="/GESTE-Gestao.apk"
-              download="GESTE-Gestao.apk"
-              className="mobile-sidebar-apk-link"
-              onClick={() => {
-                try { localStorage.setItem('geste_gestao_app_banner_hidden', 'downloaded'); } catch {}
-                setIsMobileMenuOpen(false);
-              }}
-            >
-              <IconSmartphone size={17} />
-              <span>Baixar App Android</span>
-            </a>
-          )}
-
-          <button
-            type="button"
-            className="mobile-sidebar-logout"
-            onClick={handleLogout}
-          >
-            <IconLogOut size={17} />
-            <span>Sair</span>
-          </button>
-        </div>
-      </aside>
 
       <AppInstallBanner />
 
-      {/* Mobile Bottom App Navigation Bar (estilo aplicativo nativo Android <= 767px) */}
-      <nav className="mobile-bottom-nav" aria-label="Navegação rápida">
+      {/* Mobile Bottom App Navigation Bar (todos os acessos na barra inferior, sem hambúrguer) */}
+      <nav className="mobile-bottom-nav" aria-label="Navegação do aplicativo">
         {[
           { id: 'estoque', label: 'Estoque', Icon: IconLayoutGrid },
           { id: 'produtos', label: 'Produtos', Icon: IconPackage },
@@ -1852,12 +1787,15 @@ Tenha um dia incrível e cheio de alegrias!`);
         })}
         <button
           type="button"
-          className={`mobile-bottom-nav-item ${['relatorios', 'compras', 'pedidos', 'sistema'].includes(activeTab) || isMobileMenuOpen ? 'active' : ''}`}
-          onClick={() => setIsMobileMenuOpen(true)}
+          className={`mobile-bottom-nav-item ${['hub', 'relatorios', 'compras', 'pedidos', 'sistema'].includes(activeTab) ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('hub');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           style={{ position: 'relative' }}
         >
-          <IconMenu size={20} />
-          <span>Mais</span>
+          <IconUser size={20} />
+          <span>Menu</span>
           {hasUnreadAdmin && <span className="mobile-bottom-nav-dot" />}
         </button>
       </nav>
@@ -1943,6 +1881,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       </header>
 
       {/* Stats */}
+      {activeTab !== 'hub' && (
       <div className="stats-container">
         <div className="stat-card glass-panel">
           <span className="stat-title">Total de Produtos (SKUs)</span>
@@ -1961,6 +1900,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           </span>
         </div>
       </div>
+      )}
 
       {/* Main Content */}
       <main className="main-content">
@@ -1984,6 +1924,118 @@ Tenha um dia incrível e cheio de alegrias!`);
           ))}
         </nav>
 
+        {activeTab === 'hub' && (
+          <div className="mobile-hub-screen">
+            {/* Cartão de Perfil e Dados Pessoais */}
+            <div className="mobile-hub-profile-card">
+              <div className="mobile-hub-profile-top">
+                <button
+                  type="button"
+                  className="mobile-hub-avatar"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Alterar foto de perfil"
+                >
+                  {profileImage ? (
+                    <img src={profileImage} alt="Perfil" />
+                  ) : (
+                    (currentUser.name || 'G').charAt(0).toUpperCase()
+                  )}
+                </button>
+                <div className="mobile-hub-profile-meta">
+                  <div className="mobile-hub-name">{currentUser.name}</div>
+                  <span className="mobile-hub-role-badge">{currentUser.role || 'Vendedor'}</span>
+                  <div className="mobile-hub-email">{currentUser.email}</div>
+                </div>
+              </div>
+
+              <div className="mobile-hub-company-box">
+                <div>
+                  <div className="mobile-hub-company-label">Empresa</div>
+                  <div className="mobile-hub-company-value">{currentUser.company || 'Não informada'}</div>
+                </div>
+                <div>
+                  <div className="mobile-hub-company-label">CNPJ</div>
+                  <div className="mobile-hub-company-value">{currentUser.companyCnpj || currentUser.cnpj || '—'}</div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="btn-primary mobile-hub-edit-btn"
+                onClick={handleOpenProfileModal}
+              >
+                <IconSettings size={16} /> Editar Dados Pessoais
+              </button>
+            </div>
+
+            {/* Módulos adicionais de Gestão */}
+            <div className="mobile-hub-section-title">Mais Módulos</div>
+            <div className="mobile-hub-grid">
+              {[
+                { id: 'relatorios', title: 'Relatórios', sub: 'Curva ABC e giro', Icon: IconTrendingUp },
+                { id: 'compras', title: 'Compras', sub: 'Fornecedores', Icon: IconShoppingBag },
+                { id: 'pedidos', title: 'Pedidos', sub: 'Vitrine online', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
+                { id: 'sistema', title: 'Sistema', sub: 'Busca e registros', Icon: IconSettings },
+              ].map(({ id, title, sub, Icon, hasBadge }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="mobile-hub-tile"
+                  onClick={() => {
+                    setActiveTab(id);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  <div className="mobile-hub-tile-icon">
+                    <Icon size={22} />
+                    {hasBadge && <span className="mobile-hub-tile-dot" />}
+                  </div>
+                  <div className="mobile-hub-tile-title">{title}</div>
+                  <div className="mobile-hub-tile-sub">{sub}</div>
+                </button>
+              ))}
+            </div>
+
+            {/* Ações da Conta */}
+            <div className="mobile-hub-section-title">Conta & Preferências</div>
+            <div className="mobile-hub-actions-list">
+              <button
+                type="button"
+                className="mobile-hub-action-row"
+                onClick={() => setShowNotifications(true)}
+              >
+                <IconBell size={19} />
+                <span>Alertas de Estoque</span>
+                {lowStockAlertsCount > 0 && (
+                  <span className="mobile-hub-count-pill">{lowStockAlertsCount}</span>
+                )}
+              </button>
+
+              {!insideApp && (
+                <a
+                  href="/GESTE-Gestao.apk"
+                  download="GESTE-Gestao.apk"
+                  className="mobile-hub-action-row accent"
+                  onClick={() => {
+                    try { localStorage.setItem('geste_gestao_app_banner_hidden', 'downloaded'); } catch {}
+                  }}
+                >
+                  <IconSmartphone size={19} />
+                  <span>Baixar App Android (.APK)</span>
+                </a>
+              )}
+
+              <button
+                type="button"
+                className="mobile-hub-action-row danger"
+                onClick={handleLogout}
+              >
+                <IconLogOut size={19} />
+                <span>Sair da Conta</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {activeTab === 'pedidos' && (
           <>
@@ -2715,16 +2767,25 @@ Tenha um dia incrível e cheio de alegrias!`);
 
         {activeTab === 'crm' && (
           <>
-            <div className="toolbar glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
+            <div className="toolbar glass-panel crm-toolbar" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="crm-toolbar-left">
                 <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Controle de Vendas (CRM)</h2>
                 <div className="crm-subtabs" style={{ display: 'flex', gap: '1rem', marginTop: '0.75rem' }}>
-                  <button className={crmTab === 'dashboard' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('dashboard')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>Dashboard de Vendas</button>
-                  <button className={crmTab === 'funil' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('funil')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>Funil de Negociações (Kanban)</button>
-                    <button className={crmTab === 'graficos' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('graficos')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>Gráficos de Finanças e Crescimento</button>
+                  <button className={crmTab === 'dashboard' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('dashboard')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>
+                    <span className="desktop-label">Dashboard de Vendas</span>
+                    <span className="mobile-label">Resumo</span>
+                  </button>
+                  <button className={crmTab === 'funil' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('funil')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>
+                    <span className="desktop-label">Funil de Negociações (Kanban)</span>
+                    <span className="mobile-label">Funil</span>
+                  </button>
+                  <button className={crmTab === 'graficos' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('graficos')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>
+                    <span className="desktop-label">Gráficos de Finanças e Crescimento</span>
+                    <span className="mobile-label">Gráficos</span>
+                  </button>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '1rem' }}>
+              <div className="crm-toolbar-right" style={{ display: 'flex', gap: '1rem' }}>
                 <button className="btn-secondary" onClick={() => setIsNfeListModalOpen(true)} style={{ color: 'var(--text-primary)' }}>
                   Minhas Notas Fiscais
                 </button>

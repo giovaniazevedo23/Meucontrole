@@ -36,6 +36,11 @@ body {
   }
 }
 
+body.is-android-app {
+  padding: 0 !important;
+  background: #f5f6f8 !important;
+}
+
 h1, h2, h3 {
   font-weight: 600;
   letter-spacing: -0.025em;
