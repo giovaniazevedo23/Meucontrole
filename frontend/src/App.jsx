@@ -4,7 +4,7 @@ import logo from './assets/logo.jpg';
 import './App.css';
 
 import { collection, onSnapshot, doc, setDoc, deleteDoc, addDoc, getDocs, query, where, getDoc, updateDoc } from 'firebase/firestore';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth';
 import { db, auth } from './firebase';
 import emailjs from '@emailjs/browser';
 import { generateDanfeHtml } from './utils/danfeTemplate';
@@ -42,8 +42,11 @@ function App() {
   // Auth & User State
   const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem('controle_user')) || null);
   const [loginMode, setLoginMode] = useState('login'); // 'login' | 'register'
-  const [loginData, setLoginData] = useState({ name: '', email: '',  company: '', companyCnpj: '', companyEmail: '', role: 'Vendedor', phone: '' });
+  const [loginData, setLoginData] = useState({ name: '', email: '', password: '', company: '', companyCnpj: '', companyEmail: '', role: 'Vendedor', phone: '' });
   const [showPassword, setShowPassword] = useState(false);
+  const [authFeedback, setAuthFeedback] = useState(null); // { type: 'success' | 'error', title: string, text: string }
+  const [isSendingReset, setIsSendingReset] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const [items, setItems] = useState([]);
   const [movements, setMovements] = useState([]);
@@ -778,70 +781,136 @@ Tenha um dia incrível e cheio de alegrias!`);
 
   const handleForgotPassword = async (e) => {
     e.preventDefault();
-    if (!loginData.email) {
-      alert('Por favor, informe seu e-mail de cadastro no campo "E-mail" e clique em "Esqueci minha senha" novamente.');
+    const cleanEmail = (loginData.email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      setAuthFeedback({
+        type: 'error',
+        title: 'Informe seu e-mail primeiro',
+        text: 'Digite seu e-mail cadastrado no campo "E-mail" acima e toque novamente em "Esqueci minha senha".'
+      });
       return;
     }
+    setIsSendingReset(true);
+    setAuthFeedback(null);
     try {
-      await sendPasswordResetEmail(auth, loginData.email);
-      alert('Se o e-mail estiver cadastrado, um link de restauração de senha foi enviado para ele!');
+      auth.languageCode = 'pt-BR';
+      await sendPasswordResetEmail(auth, cleanEmail, {
+        url: 'https://meucontrole-hbe8.onrender.com/',
+        handleCodeInApp: false,
+      });
+      setLoginData(prev => ({ ...prev, email: cleanEmail, password: '' }));
+      setAuthFeedback({
+        type: 'success',
+        title: 'E-mail de recuperação enviado!',
+        text: `Enviamos as instruções em português para ${cleanEmail}. Passo a passo: 1) Abra sua caixa de entrada (e verifique também a pasta Spam/Lixo Eletrônico); 2) Clique no link de redefinição de senha; 3) Crie sua nova senha (mínimo 6 caracteres) e clique em Salvar; 4) Volte aqui ao GESTE e entre com o mesmo e-mail e a nova senha.`
+      });
     } catch (error) {
-      console.error(error);
-      alert('Erro ao enviar e-mail de recuperação.');
+      console.error('Erro reset senha:', error);
+      let msg = 'Não foi possível enviar o e-mail de recuperação. Tente novamente em instantes.';
+      if (error.code === 'auth/invalid-email') {
+        msg = 'O endereço de e-mail digitado parece inválido. Confira se não há espaços ou erros de digitação.';
+      } else if (error.code === 'auth/too-many-requests') {
+        msg = 'Muitas solicitações seguidas. Aguarde alguns minutos antes de pedir outro e-mail.';
+      } else if (error.code === 'auth/network-request-failed') {
+        msg = 'Sem conexão com a internet. Verifique sua rede e tente novamente.';
+      }
+      setAuthFeedback({ type: 'error', title: 'Erro na recuperação', text: msg });
+    } finally {
+      setIsSendingReset(false);
     }
   };
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    const cpfRegex = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/;
-    
-
-    const cpfClean = (loginData.cpf || '').replace(/\D/g, '');
+    setAuthFeedback(null);
+    const rawTrimmedEmail = (loginData.email || '').trim();
+    const cleanEmail = rawTrimmedEmail.toLowerCase();
+    const cleanPassword = loginData.password || '';
 
     if (loginMode === 'login') {
+      if (!cleanEmail || !cleanPassword) {
+        setAuthFeedback({
+          type: 'error',
+          title: 'Campos obrigatórios',
+          text: 'Por favor, preencha seu E-mail e Senha para entrar.'
+        });
+        return;
+      }
+      setIsLoggingIn(true);
       try {
-        if (!loginData.email || !loginData.password) {
-          alert('Por favor, preencha E-mail e Senha para entrar.');
-          return;
+        // Garante que nenhuma sessão antiga interfira no novo login
+        try { await signOut(auth); } catch {}
+
+        await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+
+        // Busca dados do usuário no Firestore com tolerância a maiúsculas/minúsculas no e-mail
+        let userData = null;
+        const lowerSnap = await getDoc(doc(db, 'users', cleanEmail));
+        if (lowerSnap.exists()) {
+          userData = lowerSnap.data();
+        } else if (rawTrimmedEmail !== cleanEmail) {
+          const rawSnap = await getDoc(doc(db, 'users', rawTrimmedEmail));
+          if (rawSnap.exists()) userData = rawSnap.data();
         }
-        await signInWithEmailAndPassword(auth, loginData.email, loginData.password);
-        
-        const userRef = doc(db, 'users', loginData.email);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          if (userData.email !== loginData.email) {
-            alert('Atenção: O CPF informado não corresponde ao E-mail digitado. Verifique seus dados.');
-            return;
-          }
-          setCurrentUser({...userData, companyCnpj: userData.companyCnpj || '00.000.000/0001-00'});
+        if (!userData) {
+          const allUsersSnap = await getDocs(collection(db, 'users'));
+          const foundDoc = allUsersSnap.docs.find(d => {
+            const data = d.data();
+            const docEmail = (data.email || d.id || '').trim().toLowerCase();
+            return docEmail === cleanEmail;
+          });
+          if (foundDoc) userData = foundDoc.data();
+        }
+
+        if (userData) {
+          setCurrentUser({ ...userData, email: cleanEmail, companyCnpj: userData.companyCnpj || '00.000.000/0001-00' });
         } else {
-          alert('Dados adicionais não encontrados no banco.');
+          setAuthFeedback({
+            type: 'error',
+            title: 'Cadastro incompleto',
+            text: 'Sua senha foi validada, mas não encontramos o perfil da sua empresa vinculado a este e-mail no banco de dados.'
+          });
         }
       } catch (error) {
-        console.error(error);
-        alert('Credenciais inválidas. Verifique seu E-mail e Senha.');
+        console.error('Erro login:', error);
+        let msg = 'E-mail ou senha incorretos. Confira se não há espaços extras ou letras maiúsculas trocadas.';
+        if (error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found') {
+          msg = 'E-mail ou senha incorretos. Se você acabou de trocar a senha pelo link do e-mail, confira se clicou em "Salvar" na página de redefinição e tente digitar a nova senha novamente (sem espaços no final).';
+        } else if (error.code === 'auth/invalid-email') {
+          msg = 'O e-mail digitado não é válido. Verifique se há espaços extras.';
+        } else if (error.code === 'auth/too-many-requests') {
+          msg = 'Muitas tentativas incorretas seguidas. Aguarde alguns minutos ou toque em "Esqueci minha senha".';
+        } else if (error.code === 'auth/network-request-failed') {
+          msg = 'Sem conexão com a internet. Verifique seu sinal e tente novamente.';
+        }
+        setAuthFeedback({ type: 'error', title: 'Não foi possível entrar', text: msg });
+      } finally {
+        setIsLoggingIn(false);
       }
     } else {
       if (loginData.role === 'Vendedor' && !loginData.phone) {
-        alert("O telefone é obrigatório para vendedores.");
+        setAuthFeedback({ type: 'error', title: 'Telefone obrigatório', text: 'O telefone/WhatsApp é obrigatório para vendedores.' });
         return;
       }
       
-      if (loginData.name && loginData.company && loginData.companyCnpj && loginData.email) {
+      if (loginData.name && loginData.company && loginData.companyCnpj && cleanEmail) {
+        setIsLoggingIn(true);
         try {
-            await createUserWithEmailAndPassword(auth, loginData.email, loginData.password);
+            await createUserWithEmailAndPassword(auth, cleanEmail, cleanPassword);
           } catch(err) {
             if (err.code === 'auth/email-already-in-use') {
-               alert('Este e-mail já está em uso no sistema de autenticação.');
+               setAuthFeedback({ type: 'error', title: 'E-mail já cadastrado', text: 'Este e-mail já está em uso. Volte para "Entrar" ou use "Esqueci minha senha".' });
+            } else if (err.code === 'auth/weak-password') {
+               setAuthFeedback({ type: 'error', title: 'Senha muito curta', text: 'A senha precisa ter no mínimo 6 caracteres.' });
             } else {
-               alert('Erro ao criar conta: ' + err.message);
+               setAuthFeedback({ type: 'error', title: 'Erro ao criar conta', text: err.message });
             }
+            setIsLoggingIn(false);
             return;
           }
 
           // Agora que está logado, podemos ler o banco de dados sem erro de permissão
-          const userRefCheck = doc(db, 'users', loginData.email);
+          const userRefCheck = doc(db, 'users', cleanEmail);
           let userSnapCheck;
           try {
               userSnapCheck = await getDoc(userRefCheck);
@@ -850,33 +919,35 @@ Tenha um dia incrível e cheio de alegrias!`);
           }
           
           if (userSnapCheck && userSnapCheck.exists()) {
-            alert('Esse CPF já está vinculado a outro cadastro.');
+            setAuthFeedback({ type: 'error', title: 'Conta já existente', text: 'Este e-mail já está vinculado a outro cadastro.' });
+            setIsLoggingIn(false);
             return;
           }
 
         const userDoc = {
-            name: loginData.name,
-            email: loginData.email,
+            name: loginData.name.trim(),
+            email: cleanEmail,
             
-            company: loginData.company,
-            companyEmail: loginData.companyEmail || loginData.email,
-            companyCnpj: loginData.companyCnpj,
+            company: loginData.company.trim(),
+            companyEmail: (loginData.companyEmail || cleanEmail).trim().toLowerCase(),
+            companyCnpj: loginData.companyCnpj.trim(),
             role: loginData.role,
             phone: loginData.phone || '',
             createdAt: new Date().toISOString()
           };
-          await setDoc(doc(db, 'users', loginData.email), userDoc);
+          await setDoc(doc(db, 'users', cleanEmail), userDoc);
           
           if (loginData.companyCnpj && loginData.company) {
              const compRef = doc(db, 'companies', loginData.companyCnpj.replace(/\D/g, ''));
              await setDoc(compRef, {
-                 name: loginData.company,
-                 cnpj: loginData.companyCnpj,
+                 name: loginData.company.trim(),
+                 cnpj: loginData.companyCnpj.trim(),
                  createdAt: new Date().toISOString()
              }, { merge: true });
           }
 
           setCurrentUser({...userDoc});
+          setIsLoggingIn(false);
 
         try {
           const sellerWelcomeHtml = `
@@ -1332,107 +1403,125 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   if (!currentUser) {
+    const insideApp = isRunningInAndroidApp();
     return (
-      <div className="app-container" style={{ justifyContent: 'center', alignItems: 'center', minHeight: '100vh', display: 'flex' }}>
-        <div className="modal-content glass-panel responsive-admin-login-wrapper">
+      <div className={`login-page-shell ${insideApp ? 'is-android-app' : ''}`}>
+        <div className="responsive-admin-login-wrapper">
           <div className="responsive-admin-login-form-container">
-            <div className="responsive-admin-login-brand">
-              <img src={logo} alt="Logo GESTE" style={{ height: '60px', width: '60px', objectFit: 'cover', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }} />
-              <h2 style={{ marginTop: '1rem', color: 'var(--text-primary)' }}>Bem-vindo ao GESTE</h2>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.5rem' }}>Faça login para acessar o sistema de estoque.</p>
-            </div>
-
-            <div className="responsive-admin-login-form">
-              <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem' }}>
-                <button 
-                  type="button" 
-                  className={loginMode === 'login' ? 'btn-primary' : 'btn-secondary'} 
-                  style={{ flex: 1, padding: '0.5rem' }} 
-                  onClick={() => setLoginMode('login')}
-                >
-                  Entrar
-                </button>
-                <button 
-                  type="button" 
-                  className={loginMode === 'register' ? 'btn-primary' : 'btn-secondary'} 
-                  style={{ flex: 1, padding: '0.5rem' }} 
-                  onClick={() => setLoginMode('register')}
-                >
-                  Cadastrar
-                </button>
+            <div className="responsive-admin-login-inner">
+              <div className="responsive-admin-login-brand">
+                <img src={logo} alt="Logo GESTE" className="login-brand-logo" />
+                <h2>Bem-vindo ao GESTE</h2>
+                <p>Faça login para acessar o painel de gestão e estoque.</p>
               </div>
 
-              <form onSubmit={handleLogin}>
-                {loginMode === 'login' && (
-                  <>
-                    <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                      <label>E-mail</label>
-                      <input 
-                        type="email" 
-                        required 
-                        placeholder="Seu e-mail cadastrado"
-                        value={loginData.email}
-                        onChange={e => setLoginData({...loginData, email: e.target.value})}
-                      />
-                    </div>
-                    <div className="form-group" style={{ marginBottom: '1.5rem',  }}>
+              <div className="responsive-admin-login-form">
+                <div className="login-mode-switch">
+                  <button 
+                    type="button" 
+                    className={loginMode === 'login' ? 'btn-primary login-mode-btn' : 'btn-secondary login-mode-btn'} 
+                    onClick={() => { setLoginMode('login'); setAuthFeedback(null); }}
+                  >
+                    Entrar
+                  </button>
+                  <button 
+                    type="button" 
+                    className={loginMode === 'register' ? 'btn-primary login-mode-btn' : 'btn-secondary login-mode-btn'} 
+                    onClick={() => { setLoginMode('register'); setAuthFeedback(null); }}
+                  >
+                    Cadastrar
+                  </button>
+                </div>
+
+                {authFeedback && (
+                  <div className={`auth-feedback-box ${authFeedback.type === 'success' ? 'success' : 'error'}`}>
+                    <div className="auth-feedback-title">{authFeedback.title}</div>
+                    <div className="auth-feedback-text">{authFeedback.text}</div>
+                  </div>
+                )}
+
+                <form onSubmit={handleLogin}>
+                  {loginMode === 'login' && (
+                    <>
+                      <div className="form-group login-field">
+                        <label>E-mail</label>
+                        <input 
+                          type="email" 
+                          required 
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          autoComplete="email"
+                          placeholder="Seu e-mail cadastrado"
+                          value={loginData.email}
+                          onChange={e => setLoginData({...loginData, email: e.target.value})}
+                        />
+                      </div>
+                      <div className="form-group login-field">
                         <label>Senha</label>
                         <div style={{ position: 'relative', width: '100%' }}>
                           <input 
-                          type={showPassword ? "text" : "password"} 
-                          required 
-                          placeholder="Sua senha"
-                          value={loginData.password}
-                          onChange={e => setLoginData({...loginData, password: e.target.value})}
-                          style={{ width: '100%', paddingRight: '40px', boxSizing: 'border-box' }}
-                        />
-                        <button type="button" onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.2rem' }}>
+                            type={showPassword ? "text" : "password"} 
+                            required 
+                            autoComplete="current-password"
+                            placeholder="Sua senha"
+                            value={loginData.password || ''}
+                            onChange={e => setLoginData({...loginData, password: e.target.value})}
+                            style={{ width: '100%', paddingRight: '46px', boxSizing: 'border-box' }}
+                          />
+                          <button type="button" onClick={() => setShowPassword(!showPassword)} className="password-eye-btn" aria-label="Mostrar ou ocultar senha">
                             {showPassword ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px', color: '#6b7280' }}><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px', color: '#6b7280' }}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>}
-                        </button>
+                          </button>
                         </div>
                       </div>
-                  </>
-                )}
-                {loginMode === 'register' && (
-                  <>
-                    <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                      <label>Nome Completo</label>
-                      <input 
-                        type="text" 
-                        required 
-                        placeholder="Ex: João Silva"
-                        value={loginData.name}
-                        onChange={e => setLoginData({...loginData, name: e.target.value})}
-                      />
-                    </div>
-                    <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                      <label>E-mail</label>
-                      <input 
-                        type="email" 
-                        required 
-                        placeholder="Seu melhor e-mail"
-                        value={loginData.email}
-                        onChange={e => setLoginData({...loginData, email: e.target.value})}
-                      />
-                    </div>
-                    <div className="form-group" style={{ marginBottom: '1.5rem',  }}>
+                    </>
+                  )}
+                  {loginMode === 'register' && (
+                    <>
+                      <div className="form-group login-field">
+                        <label>Nome Completo</label>
+                        <input 
+                          type="text" 
+                          required 
+                          placeholder="Ex: João Silva"
+                          value={loginData.name}
+                          onChange={e => setLoginData({...loginData, name: e.target.value})}
+                        />
+                      </div>
+                      <div className="form-group login-field">
+                        <label>E-mail</label>
+                        <input 
+                          type="email" 
+                          required 
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          autoComplete="email"
+                          placeholder="Seu melhor e-mail"
+                          value={loginData.email}
+                          onChange={e => setLoginData({...loginData, email: e.target.value})}
+                        />
+                      </div>
+                      <div className="form-group login-field">
                         <label>Senha</label>
                         <div style={{ position: 'relative', width: '100%' }}>
                           <input 
-                          type={showPassword ? "text" : "password"} 
-                          required 
-                          placeholder="Crie uma senha (mínimo 6 caracteres)"
-                          value={loginData.password}
-                          onChange={e => setLoginData({...loginData, password: e.target.value})}
-                          style={{ width: '100%', paddingRight: '40px', boxSizing: 'border-box' }}
-                        />
-                        <button type="button" onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.2rem' }}>
+                            type={showPassword ? "text" : "password"} 
+                            required 
+                            minLength={6}
+                            autoComplete="new-password"
+                            placeholder="Crie uma senha (mínimo 6 caracteres)"
+                            value={loginData.password || ''}
+                            onChange={e => setLoginData({...loginData, password: e.target.value})}
+                            style={{ width: '100%', paddingRight: '46px', boxSizing: 'border-box' }}
+                          />
+                          <button type="button" onClick={() => setShowPassword(!showPassword)} className="password-eye-btn" aria-label="Mostrar ou ocultar senha">
                             {showPassword ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px', color: '#6b7280' }}><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px', color: '#6b7280' }}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>}
-                        </button>
+                          </button>
                         </div>
                       </div>
-                  </>
-                )}
+                    </>
+                  )}
                 
                 
 
@@ -1537,19 +1626,25 @@ Tenha um dia incrível e cheio de alegrias!`);
                   </>
                 )}
                 {loginMode === 'login' && (
-                  <div style={{ textAlign: 'right', marginBottom: '1rem' }}>
-                    <button type="button" onClick={handleForgotPassword} style={{ background: 'none', border: 'none', color: 'var(--primary-color)', cursor: 'pointer', textDecoration: 'underline', padding: 0, fontSize: '0.9rem' }}>
-                      Esqueci minha senha
+                  <div className="login-forgot-row">
+                    <button
+                      type="button"
+                      disabled={isSendingReset}
+                      onClick={handleForgotPassword}
+                      className="login-forgot-btn"
+                    >
+                      {isSendingReset ? 'Enviando e-mail...' : 'Esqueci minha senha'}
                     </button>
                   </div>
                 )}
-                <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '1rem' }}>
-                  {loginMode === 'login' ? 'Entrar no Sistema' : 'Criar Conta'}
+                <button type="submit" disabled={isLoggingIn} className="btn-primary login-submit-btn">
+                  {isLoggingIn ? 'Aguarde...' : (loginMode === 'login' ? 'Entrar no Sistema' : 'Criar Conta')}
                 </button>
               </form>
             </div>
+            </div>
           </div>
-          <div className="responsive-admin-login-image"></div>
+          {!insideApp && <div className="responsive-admin-login-image"></div>}
         </div>
         <AppInstallBanner />
       </div>
@@ -1578,8 +1673,9 @@ Tenha um dia incrível e cheio de alegrias!`);
     setIsProfileModalOpen(true);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setIsMobileMenuOpen(false);
+    try { await signOut(auth); } catch {}
     localStorage.removeItem('controle_user');
     setCurrentUser(null);
   };
