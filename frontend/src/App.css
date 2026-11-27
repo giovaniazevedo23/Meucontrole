@@ -470,7 +470,9 @@ tr:hover {
    ========================================================= */
 .mobile-topbar,
 .mobile-drawer-backdrop,
-.mobile-sidebar-drawer {
+.mobile-sidebar-drawer,
+.mobile-bottom-nav,
+.mobile-app-cards-list {
   display: none;
 }
 
@@ -525,33 +527,35 @@ tr:hover {
    ========================================================= */
 @media (max-width: 767px) {
   .app-container {
-    gap: 0.85rem;
+    gap: 0.75rem;
     width: 100%;
-    padding: 0 0.25rem 1.5rem;
+    padding: 0 0 5.5rem;
+    background: #f5f6f8;
+    min-height: 100dvh;
   }
 
-  /* Esconde header tradicional e barra horizontal no celular */
+  /* Esconde header tradicional, abas horizontais e tabelas largas no celular */
   .desktop-header,
-  .main-nav-tabs {
+  .main-nav-tabs,
+  .desktop-only-table {
     display: none !important;
   }
 
-  /* Barra superior limpa e fixa no topo */
+  /* AppBar nativa fixa e rente ao topo */
   .mobile-topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
     position: sticky;
-    top: 0.4rem;
+    top: 0;
     z-index: 900;
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    border-radius: 14px;
-    padding: 0.65rem 0.85rem;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
+    background: #ffffff;
+    border: none;
+    border-bottom: 1px solid #eceef2;
+    border-radius: 0;
+    padding: 0.75rem 1rem;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   }
 
   .mobile-menu-trigger,
@@ -618,15 +622,18 @@ tr:hover {
   }
 
   .mobile-topbar-name {
-    font-size: 0.95rem;
-    font-weight: 800;
+    font-size: 1rem;
+    font-weight: 700;
     letter-spacing: -0.02em;
-    color: var(--primary-color);
-    line-height: 1.1;
+    color: #111827;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .mobile-topbar-section {
-    font-size: 0.76rem;
+    font-size: 0.72rem;
     font-weight: 500;
     color: #64748b;
     white-space: nowrap;
@@ -926,46 +933,339 @@ tr:hover {
     background: rgba(255, 146, 28, 0.18);
   }
 
-  /* Conteúdo principal e cards compactos no celular */
+  /* Conteúdo principal e KPI strip compacto estilo app nativo */
   .main-content {
-    padding: 0.25rem 0;
-    gap: 1rem;
+    padding: 0 0.85rem;
+    gap: 0.85rem;
   }
 
   .stats-container {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.65rem;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+    padding: 0 0.85rem;
   }
 
   .stat-card {
-    padding: 0.9rem 1rem;
-    gap: 0.25rem;
+    padding: 0.75rem 0.65rem;
+    gap: 0.2rem;
+    border-radius: 14px !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+    border: 1px solid #eceef2 !important;
+    text-align: center;
+    align-items: center;
+    justify-content: center;
   }
 
-  .stat-card:nth-child(3) {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+  .stat-card:hover {
+    transform: none;
   }
 
   .stat-title {
-    font-size: 0.7rem;
+    font-size: 0.62rem;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
   }
 
   .stat-value {
-    font-size: 1.45rem;
+    font-size: 1.25rem;
+    line-height: 1.1;
+  }
+
+  /* Barra inferior fixa de aplicativo nativo */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 950;
+    background: #ffffff;
+    border-top: 1px solid #e9ecf1;
+    padding: 0.4rem 0.25rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
+  }
+
+  .mobile-bottom-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.22rem;
+    padding: 0.35rem 0.15rem;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 500;
+    border-radius: 10px;
+    position: relative;
+  }
+
+  .mobile-bottom-nav-item.active {
+    color: var(--primary-color);
+    font-weight: 700;
+  }
+
+  .mobile-bottom-nav-item.active::before {
+    content: '';
+    position: absolute;
+    top: -0.4rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 3px;
+    border-radius: 0 0 4px 4px;
+    background: var(--primary-color);
+  }
+
+  .mobile-bottom-nav-dot {
+    position: absolute;
+    top: 4px;
+    right: 22%;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--danger);
+    border: 1.5px solid #ffffff;
+  }
+
+  /* Cards nativos de Estoque, Movimentações e Relatórios */
+  .mobile-app-cards-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .mobile-app-card {
+    background: #ffffff;
+    border: 1px solid #eceef2;
+    border-radius: 16px;
+    padding: 0.95rem 1rem;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+
+  .mobile-app-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  .mobile-app-card-title {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: #111827;
+    line-height: 1.3;
+  }
+
+  .mobile-offer-tag {
+    display: inline-block;
+    margin-left: 0.4rem;
+    font-size: 0.62rem;
+    background: var(--danger);
+    color: #ffffff;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+
+  .mobile-app-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+    color: #64748b;
+  }
+
+  .mobile-sku-chip {
+    background: #f1f5f9;
+    color: #334155;
+    padding: 0.15rem 0.45rem;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 0.72rem;
+  }
+
+  .mobile-app-card-mid {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-top: 0.85rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #f1f5f9;
+  }
+
+  .mobile-app-metric-label {
+    font-size: 0.7rem;
+    color: #94a3b8;
+    margin-bottom: 0.15rem;
+  }
+
+  .mobile-app-price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+  }
+
+  .mobile-old-price {
+    text-decoration: line-through;
+    color: #94a3b8;
+    font-size: 0.75rem;
+  }
+
+  .mobile-current-price {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #111827;
+  }
+
+  .mobile-current-price.offer {
+    color: var(--danger);
+  }
+
+  .mobile-qty-highlight {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--primary-color);
+  }
+
+  .mobile-qty-highlight span {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #64748b;
+  }
+
+  .mobile-app-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.85rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #f1f5f9;
+  }
+
+  .mobile-stepper {
+    display: inline-flex;
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .mobile-stepper-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #1f2937;
+    font-size: 1.1rem;
+    font-weight: 700;
+    justify-content: center;
+  }
+
+  .mobile-stepper-btn.plus {
+    color: var(--primary-color);
+  }
+
+  .mobile-stepper-btn:disabled {
+    opacity: 0.35;
+  }
+
+  .mobile-stepper-val {
+    min-width: 28px;
+    text-align: center;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #111827;
+  }
+
+  .mobile-card-right-btns {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .mobile-card-edit-btn {
+    padding: 0.45rem 0.7rem;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  .mobile-card-danger-btn {
+    padding: 0.45rem 0.65rem;
+    border-radius: 9px;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: #fef2f2;
+    color: var(--danger);
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  .mobile-mov-qty {
+    font-size: 0.95rem;
+    font-weight: 800;
+  }
+
+  .mobile-mov-qty.in {
+    color: #059669;
+  }
+
+  .mobile-mov-qty.out {
+    color: #d97706;
+  }
+
+  .mobile-mov-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin-top: 0.65rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid #f1f5f9;
+    font-size: 0.74rem;
+    color: #64748b;
+  }
+
+  .mobile-app-empty {
+    background: #ffffff;
+    border: 1px solid #eceef2;
+    border-radius: 16px;
+    padding: 2rem 1rem;
+    text-align: center;
+    color: #64748b;
+    font-size: 0.9rem;
+  }
+
+  .apk-install-banner {
+    bottom: 76px;
   }
 
   .toolbar {
     flex-direction: column;
     align-items: stretch !important;
-    padding: 1rem !important;
-    gap: 0.85rem;
+    padding: 0.95rem !important;
+    gap: 0.75rem;
+    border-radius: 16px !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+    margin-bottom: 0.25rem !important;
   }
 
   .toolbar h2 {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
   }
 
   .search-bar {
@@ -973,32 +1273,58 @@ tr:hover {
     width: 100%;
   }
 
-  .toolbar-actions-group,
-  .crm-subtabs,
-  .mov-filters-group {
+  .search-bar input {
+    border-radius: 12px;
+    background: #f8fafc;
+    font-size: 0.95rem;
+  }
+
+  .toolbar-actions-group {
     display: flex !important;
     flex-wrap: wrap !important;
     gap: 0.5rem !important;
     width: 100%;
   }
 
-  .toolbar-actions-group button,
-  .crm-subtabs button {
+  .toolbar-actions-group button {
     flex: 1 1 calc(50% - 0.25rem);
     font-size: 0.82rem;
-    padding: 0.6rem 0.75rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 11px;
     justify-content: center;
+  }
+
+  /* Chips horizontais deslizáveis estilo app nativo */
+  .crm-subtabs,
+  .mov-filters-group {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 0.45rem !important;
+    width: 100%;
+    padding-bottom: 0.2rem;
+    scrollbar-width: none;
+  }
+
+  .crm-subtabs::-webkit-scrollbar,
+  .mov-filters-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .crm-subtabs button,
+  .mov-filters-group button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    border-radius: 999px !important;
+    font-size: 0.78rem !important;
+    padding: 0.48rem 0.9rem !important;
   }
 
   .mov-header-bar {
     flex-direction: column;
     align-items: flex-start !important;
-    gap: 0.85rem;
-  }
-
-  .mov-filters-group button {
-    font-size: 0.76rem !important;
-    padding: 0.45rem 0.7rem !important;
+    gap: 0.75rem;
   }
 
   /* Grids internos do CRM e detalhes empilhados no celular */

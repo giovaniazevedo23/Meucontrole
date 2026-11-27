@@ -794,10 +794,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     setAuthFeedback(null);
     try {
       auth.languageCode = 'pt-BR';
-      await sendPasswordResetEmail(auth, cleanEmail, {
-        url: 'https://meucontrole-hbe8.onrender.com/',
-        handleCodeInApp: false,
-      });
+      await sendPasswordResetEmail(auth, cleanEmail);
       setLoginData(prev => ({ ...prev, email: cleanEmail, password: '' }));
       setAuthFeedback({
         type: 'success',
@@ -806,9 +803,11 @@ Tenha um dia incrível e cheio de alegrias!`);
       });
     } catch (error) {
       console.error('Erro reset senha:', error);
-      let msg = 'Não foi possível enviar o e-mail de recuperação. Tente novamente em instantes.';
+      let msg = `Não foi possível enviar o e-mail de recuperação (${error.code || 'erro desconhecido'}). Tente novamente em instantes.`;
       if (error.code === 'auth/invalid-email') {
         msg = 'O endereço de e-mail digitado parece inválido. Confira se não há espaços ou erros de digitação.';
+      } else if (error.code === 'auth/user-not-found') {
+        msg = 'Não encontramos nenhuma conta cadastrada com este e-mail.';
       } else if (error.code === 'auth/too-many-requests') {
         msg = 'Muitas solicitações seguidas. Aguarde alguns minutos antes de pedir outro e-mail.';
       } else if (error.code === 'auth/network-request-failed') {
@@ -1696,8 +1695,8 @@ Tenha um dia incrível e cheio de alegrias!`);
         <div className="mobile-topbar-brand">
           <img src={logo} alt="Logo GESTE" className="mobile-topbar-logo" />
           <div className="mobile-topbar-titles">
-            <span className="mobile-topbar-name">GESTE</span>
-            <span className="mobile-topbar-section">{activeTabInfo.title}</span>
+            <span className="mobile-topbar-name">{activeTabInfo.title}</span>
+            <span className="mobile-topbar-section">{currentUser.company || 'GESTE Gestão'}</span>
           </div>
         </div>
 
@@ -1826,6 +1825,42 @@ Tenha um dia incrível e cheio de alegrias!`);
       </aside>
 
       <AppInstallBanner />
+
+      {/* Mobile Bottom App Navigation Bar (estilo aplicativo nativo Android <= 767px) */}
+      <nav className="mobile-bottom-nav" aria-label="Navegação rápida">
+        {[
+          { id: 'estoque', label: 'Estoque', Icon: IconLayoutGrid },
+          { id: 'produtos', label: 'Produtos', Icon: IconPackage },
+          { id: 'movimentacoes', label: 'Histórico', Icon: IconArrowLeftRight },
+          { id: 'crm', label: 'Vendas', Icon: IconBadgeDollar },
+        ].map(({ id, label, Icon }) => {
+          const isActive = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`mobile-bottom-nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab(id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            >
+              <Icon size={20} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className={`mobile-bottom-nav-item ${['relatorios', 'compras', 'pedidos', 'sistema'].includes(activeTab) || isMobileMenuOpen ? 'active' : ''}`}
+          onClick={() => setIsMobileMenuOpen(true)}
+          style={{ position: 'relative' }}
+        >
+          <IconMenu size={20} />
+          <span>Mais</span>
+          {hasUnreadAdmin && <span className="mobile-bottom-nav-dot" />}
+        </button>
+      </nav>
 
       {/* Header (Desktop e Tablet >= 768px — preservado intacto) */}
       <header className="glass-panel desktop-header" style={{ padding: '1rem 2rem' }}>
@@ -2142,7 +2177,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         </div>
 
-        <div className="table-container">
+        <div className="table-container desktop-only-table">
           <table>
             <thead>
               <tr>
@@ -2230,6 +2265,112 @@ Tenha um dia incrível e cheio de alegrias!`);
             </tbody>
           </table>
         </div>
+
+        {/* Cards nativos de Estoque no Celular (<= 767px) */}
+        <div className="mobile-app-cards-list">
+          {filteredItems.map(item => {
+            const status = getStatusDetails(item.quantity);
+            return (
+              <div key={`mob-${item.id}`} className="mobile-app-card">
+                <div className="mobile-app-card-top">
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="mobile-app-card-title">
+                      {item.name}
+                      {item.isOffer && <span className="mobile-offer-tag">OFERTA</span>}
+                    </div>
+                    <div className="mobile-app-card-meta">
+                      <span className="mobile-sku-chip">{item.sku}</span>
+                      {item.location && <span>Local: {item.location}</span>}
+                    </div>
+                  </div>
+                  <span className={`status-badge ${status.className}`}>{status.text}</span>
+                </div>
+
+                <div className="mobile-app-card-mid">
+                  <div>
+                    <div className="mobile-app-metric-label">Preço Unit.</div>
+                    {item.isOffer ? (
+                      <div className="mobile-app-price-row">
+                        <span className="mobile-old-price">
+                          R$ {Number(item.originalPrice).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                        <strong className="mobile-current-price offer">
+                          R$ {Number(item.price).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </strong>
+                      </div>
+                    ) : (
+                      <strong className="mobile-current-price">
+                        R$ {Number(item.price).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    )}
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div className="mobile-app-metric-label">Em estoque</div>
+                    <div className="mobile-qty-highlight">{item.quantity} <span>un.</span></div>
+                  </div>
+                </div>
+
+                <div className="mobile-app-card-actions">
+                  <div className="mobile-stepper">
+                    <button
+                      type="button"
+                      className="mobile-stepper-btn"
+                      onClick={() => handleUpdateQuantity(item.id, -1)}
+                      disabled={item.quantity <= 0}
+                      aria-label="Remover 1 unidade"
+                    >
+                      −
+                    </button>
+                    <span className="mobile-stepper-val">{item.quantity}</span>
+                    <button
+                      type="button"
+                      className="mobile-stepper-btn plus"
+                      onClick={() => handleUpdateQuantity(item.id, 1)}
+                      aria-label="Adicionar 1 unidade"
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  <div className="mobile-card-right-btns">
+                    <button
+                      type="button"
+                      className="mobile-card-edit-btn"
+                      onClick={() => {
+                        setEditItem(item);
+                        setEditFormData({
+                          name: item.name, sku: item.sku, quantity: item.quantity, location: item.location || '', price: item.price, category: item.category || 'Tecnologia', imageUrl: item.imageUrl || '', imageUrls: item.imageUrls || [], freeShipping: item.freeShipping || false, deliveryDays: item.deliveryDays || 3, allowInstallments: item.allowInstallments || false, maxInstallments: item.maxInstallments || 1, hasInterest: item.hasInterest || false, interestRate: item.interestRate || 0
+                        });
+                        setIsEditModalOpen(true);
+                      }}
+                    >
+                      <IconSliders size={14} /> Editar
+                    </button>
+                    {item.isOffer && (
+                      <button
+                        type="button"
+                        className="mobile-card-danger-btn"
+                        onClick={() => handleRemoveOffer(item)}
+                      >
+                        Tirar Oferta
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="mobile-card-danger-btn"
+                      onClick={() => handleDelete(item.id)}
+                    >
+                      Excluir
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {filteredItems.length === 0 && (
+            <div className="mobile-app-empty">Nenhum produto encontrado.</div>
+          )}
+        </div>
         </>
         )}
 
@@ -2246,7 +2387,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               </div>
             </div>
             
-            <div className="table-container">
+            <div className="table-container desktop-only-table">
               <table>
                 <thead>
                   <tr>
@@ -2282,6 +2423,37 @@ Tenha um dia incrível e cheio de alegrias!`);
                   )}
                 </tbody>
               </table>
+            </div>
+
+            {/* Cards nativos de Movimentações no Celular (<= 767px) */}
+            <div className="mobile-app-cards-list">
+              {movements.filter(m => (movementFilter === 'ALL' || (movementFilter === 'CLIENTE' && (m.client || m.reason?.includes('(Cliente:'))) || m.type === movementFilter)).map(m => {
+                const clientLabel = m.client || (m.reason?.includes('(Cliente:') ? m.reason.split('(Cliente:')[1].replace(')', '').trim() : '');
+                return (
+                  <div key={`mob-mov-${m.id}`} className="mobile-app-card">
+                    <div className="mobile-app-card-top">
+                      <span className={`status-badge ${m.type === 'ENTRADA' ? 'status-in-stock' : m.type === 'SAIDA' ? 'status-low-stock' : m.type === 'PERDA' ? 'status-critical' : 'status-low-stock'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                        {m.type === 'ENTRADA' ? '↓' : m.type === 'SAIDA' ? '↑' : <IconSliders size={12} />} {m.type}
+                      </span>
+                      <strong className={`mobile-mov-qty ${m.type === 'ENTRADA' ? 'in' : 'out'}`}>
+                        {m.type === 'ENTRADA' ? '+' : '-'}{m.quantity} un.
+                      </strong>
+                    </div>
+                    <div className="mobile-app-card-title" style={{ marginTop: '0.45rem' }}>{m.reason || 'Movimentação'}</div>
+                    <div className="mobile-app-card-meta" style={{ marginTop: '0.35rem' }}>
+                      <span className="mobile-sku-chip">{m.sku}</span>
+                      <span>{new Date(m.date).toLocaleString('pt-BR')}</span>
+                    </div>
+                    <div className="mobile-mov-footer">
+                      <span>Por: <strong>{m.user || 'Sistema'}</strong></span>
+                      {clientLabel && <span>Cliente: <strong>{clientLabel}</strong></span>}
+                    </div>
+                  </div>
+                );
+              })}
+              {movements.filter(m => (movementFilter === 'ALL' || (movementFilter === 'CLIENTE' && (m.client || m.reason?.includes('(Cliente:'))) || m.type === movementFilter)).length === 0 && (
+                <div className="mobile-app-empty">Nenhuma movimentação encontrada para este filtro.</div>
+              )}
             </div>
           </div>
         )}
@@ -2323,7 +2495,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '1.5rem', marginTop: 0 }}>
                   Curva A (Top 80% do valor acumulado), Curva B (Próximos 15%), Curva C (Últimos 5%). Produtos da Curva A representam a maior parte do seu investimento em estoque!
                 </p>
-                <div className="table-container">
+                <div className="table-container desktop-only-table">
                   <table>
                     <thead>
                       <tr>
@@ -2364,6 +2536,47 @@ Tenha um dia incrível e cheio de alegrias!`);
                       ))}
                     </tbody>
                   </table>
+                </div>
+
+                {/* Cards nativos de Curva ABC no Celular */}
+                <div className="mobile-app-cards-list">
+                  {abcItems.map(item => (
+                    <div key={`mob-abc-${item.id}`} className="mobile-app-card">
+                      <div className="mobile-app-card-top">
+                        <span style={{
+                          padding: '0.22rem 0.6rem', borderRadius: '999px', fontWeight: 700, fontSize: '0.74rem',
+                          background: item.curva === 'A' ? '#fee2e2' : item.curva === 'B' ? '#fef3c7' : '#e0e7ff',
+                          color: item.curva === 'A' ? '#991b1b' : item.curva === 'B' ? '#92400e' : '#3730a3'
+                        }}>
+                          Curva {item.curva}
+                        </span>
+                        <span className="mobile-sku-chip">{item.sku}</span>
+                      </div>
+                      <div className="mobile-app-card-title" style={{ marginTop: '0.45rem' }}>{item.name}</div>
+                      <div className="mobile-app-card-mid" style={{ marginTop: '0.5rem' }}>
+                        <div>
+                          <div className="mobile-app-metric-label">Valor em Estoque</div>
+                          <strong className="mobile-current-price">R$ {item.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div className="mobile-app-metric-label">Qtd</div>
+                          <div className="mobile-qty-highlight">{item.quantity} <span>un.</span></div>
+                        </div>
+                      </div>
+                      {item.needsRestock ? (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ width: '100%', justifyContent: 'center', marginTop: '0.65rem', padding: '0.6rem', fontSize: '0.82rem', background: 'var(--danger)', boxShadow: 'none' }}
+                          onClick={() => { setActiveTab('compras'); setIsOrderModalOpen(true); }}
+                        >
+                          Reposição Imediata
+                        </button>
+                      ) : (
+                        <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: '#059669', fontWeight: 600 }}>Estoque Adequado</div>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
 
