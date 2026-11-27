@@ -12,6 +12,24 @@ import { fetchAllSheets, SHEET_TABS } from './utils/sheetsReader';
 import { exportToExcel, exportMultipleSheetsToExcel } from './utils/excelExport';
 import { exportToPdf } from './utils/pdfExport';
 import * as XLSX from 'xlsx';
+import {
+  IconPackage,
+  IconLayoutGrid,
+  IconArrowLeftRight,
+  IconTrendingUp,
+  IconShoppingBag,
+  IconBadgeDollar,
+  IconClipboardList,
+  IconSettings,
+  IconMenu,
+  IconClose,
+  IconLogOut,
+  IconBell,
+  IconBarChart,
+  IconSliders,
+  IconShoppingCart,
+  IconUser,
+} from './components/Icons';
 const getStatusDetails = (qty) => { const quantity = Number(qty);
   if (quantity <= 5) return { text: 'Estoque Crítico', className: 'status-critical' };
   if (quantity <= 20) return { text: 'Estoque Baixo', className: 'status-low-stock' };
@@ -30,6 +48,20 @@ function App() {
   const [orders, setOrders] = useState([]);
   const [pageViews, setPageViews] = useState([]);
   const [activeTab, setActiveTab] = useState('estoque'); // 'estoque', 'movimentacoes', 'relatorios', 'compras'
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setIsMobileMenuOpen(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMobileMenuOpen]);
   
   const [searchTerm, setSearchTerm] = useState('');
   const [sistemaSearch, setSistemaSearch] = useState('');
@@ -1521,10 +1553,166 @@ Tenha um dia incrível e cheio de alegrias!`);
     );
   }
 
+  const navTabs = [
+    { id: 'produtos', title: 'Produtos', subtitle: 'Catálogo de produtos', Icon: IconPackage },
+    { id: 'estoque', title: 'Estoque Atual', subtitle: 'Visão geral', Icon: IconLayoutGrid },
+    { id: 'movimentacoes', title: 'Histórico de Movimentações', subtitle: 'Entradas e saídas', Icon: IconArrowLeftRight },
+    { id: 'relatorios', title: 'Relatórios e Indicadores', subtitle: 'Curva ABC e mais', Icon: IconTrendingUp },
+    { id: 'compras', title: 'Compras', subtitle: 'Reposição de estoque', Icon: IconShoppingBag },
+    { id: 'crm', title: 'Vendas', subtitle: 'Gestão de vendas', Icon: IconBadgeDollar },
+    { id: 'pedidos', title: 'Pedidos Solicitados', subtitle: 'Pedidos abertos', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
+    { id: 'sistema', title: 'Sistema', subtitle: 'Configurações gerais', Icon: IconSettings },
+  ];
+  const activeTabInfo = navTabs.find(t => t.id === activeTab) || navTabs[1];
+
+  const handleOpenProfileModal = () => {
+    setTempProfile({
+      name: currentUser.name || '',
+      role: currentUser.role || 'Vendedor',
+      company: currentUser.company || '',
+      companyCnpj: currentUser.companyCnpj || currentUser.cnpj || ''
+    });
+    setIsProfileModalOpen(true);
+  };
+
+  const handleLogout = () => {
+    setIsMobileMenuOpen(false);
+    localStorage.removeItem('controle_user');
+    setCurrentUser(null);
+  };
+
   return (
     <div className="app-container">
-      {/* Header */}
-      <header className="glass-panel" style={{ padding: '1rem 2rem' }}>
+      {/* Mobile Topbar (somente celular <= 767px) */}
+      <div className="mobile-topbar">
+        <button
+          type="button"
+          className="mobile-menu-trigger"
+          onClick={() => setIsMobileMenuOpen(true)}
+          aria-label="Abrir menu de navegação"
+        >
+          <IconMenu size={22} />
+        </button>
+
+        <div className="mobile-topbar-brand">
+          <img src={logo} alt="Logo GESTE" className="mobile-topbar-logo" />
+          <div className="mobile-topbar-titles">
+            <span className="mobile-topbar-name">GESTE</span>
+            <span className="mobile-topbar-section">{activeTabInfo.title}</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="mobile-topbar-bell"
+          onClick={() => setShowNotifications(true)}
+          aria-label="Alertas e notificações"
+        >
+          <IconBell size={20} />
+          {lowStockAlertsCount > 0 && (
+            <span className="mobile-bell-badge">{lowStockAlertsCount}</span>
+          )}
+        </button>
+      </div>
+
+      {/* Mobile Sidebar Drawer (modelo clean inspirado na referência, nas cores GESTE) */}
+      <div
+        className={`mobile-drawer-backdrop ${isMobileMenuOpen ? 'open' : ''}`}
+        onClick={() => setIsMobileMenuOpen(false)}
+        aria-hidden={!isMobileMenuOpen}
+      />
+      <aside
+        className={`mobile-sidebar-drawer ${isMobileMenuOpen ? 'open' : ''}`}
+        aria-label="Menu principal"
+      >
+        <div className="mobile-sidebar-header">
+          <button
+            type="button"
+            className="mobile-drawer-close"
+            onClick={() => setIsMobileMenuOpen(false)}
+            aria-label="Fechar menu"
+          >
+            <IconClose size={18} />
+          </button>
+          <div className="mobile-sidebar-brand">
+            <img src={logo} alt="Logo GESTE" className="mobile-sidebar-logo" />
+            <div className="mobile-sidebar-brand-title">GESTE</div>
+            <div className="mobile-sidebar-brand-sub">CONTROLE DE ESTOQUE</div>
+          </div>
+        </div>
+
+        <nav className="mobile-sidebar-nav">
+          {navTabs.map(({ id, title, Icon, hasBadge }) => {
+            const isActive = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`mobile-sidebar-item ${isActive ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveTab(id);
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <Icon size={19} className="mobile-sidebar-icon" />
+                <span className="mobile-sidebar-label">{title}</span>
+                {hasBadge && <span className="mobile-sidebar-dot" />}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="mobile-sidebar-footer">
+          <div className="mobile-sidebar-user-card">
+            <button
+              type="button"
+              className="mobile-sidebar-avatar"
+              onClick={() => fileInputRef.current?.click()}
+              title="Alterar foto de perfil"
+            >
+              {profileImage ? (
+                <img src={profileImage} alt="Perfil" />
+              ) : (
+                (currentUser.name || 'G').charAt(0).toUpperCase()
+              )}
+            </button>
+            <div
+              className="mobile-sidebar-user-info"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                handleOpenProfileModal();
+              }}
+            >
+              <div className="mobile-sidebar-user-name">{currentUser.name}</div>
+              <div className="mobile-sidebar-user-role">{currentUser.role || 'Vendedor'}</div>
+            </div>
+            <button
+              type="button"
+              className="mobile-sidebar-settings-btn"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                handleOpenProfileModal();
+              }}
+              aria-label="Editar perfil"
+              title="Editar perfil"
+            >
+              <IconSettings size={18} />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="mobile-sidebar-logout"
+            onClick={handleLogout}
+          >
+            <IconLogOut size={17} />
+            <span>Sair</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Header (Desktop e Tablet >= 768px — preservado intacto) */}
+      <header className="glass-panel desktop-header" style={{ padding: '1rem 2rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
           <img src={logo} alt="Logo GESTE" style={{ height: '45px', width: '45px', objectFit: 'cover', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }} />
           <h1 style={{ margin: 0, fontSize: '1.75rem' }}>GESTE</h1>
@@ -1536,10 +1724,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             onClick={() => setShowNotifications(true)}
             title="Configurações e Alertas"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{color: '#333'}}>
-              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-            </svg>
+            <IconBell size={22} style={{ color: '#333' }} />
             {lowStockAlertsCount > 0 && (
               <span style={{ position: 'absolute', top: '0', right: '0', background: 'var(--danger)', color: 'white', borderRadius: '50%', padding: '2px 6px', fontSize: '0.7rem', fontWeight: 'bold' }}>
                 {lowStockAlertsCount}
@@ -1549,15 +1734,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           
           {/* User Profile Header */}
           <div className="user-profile-header" style={{ display: 'flex', alignItems: 'center', gap: '1rem', paddingLeft: '1.5rem', borderLeft: '1px solid var(--glass-border)' }}>
-            <div style={{ textAlign: 'right', cursor: 'pointer' }} onClick={() => {
-              setTempProfile({
-                name: currentUser.name || '',
-                role: currentUser.role || 'Vendedor',
-                company: currentUser.company || '',
-                companyCnpj: currentUser.companyCnpj || currentUser.cnpj || ''
-              });
-              setIsProfileModalOpen(true);
-            }} title="Clique para editar o seu perfil">
+            <div style={{ textAlign: 'right', cursor: 'pointer' }} onClick={handleOpenProfileModal} title="Clique para editar o seu perfil">
               <div style={{ fontWeight: 'bold', color: 'var(--text-primary)', fontSize: '0.9rem' }}>
                 {currentUser.name} <span style={{fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--primary-color)'}}>({currentUser.role || 'Vendedor'})</span>
               </div>
@@ -1595,10 +1772,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           
           {/* Logout Button */}
           <button 
-            onClick={() => {
-              localStorage.removeItem('controle_user');
-              setCurrentUser(null);
-            }} 
+            onClick={handleLogout} 
             style={{
               background: 'none',
               border: '1px solid var(--danger)',
@@ -1640,26 +1814,21 @@ Tenha um dia incrível e cheio de alegrias!`);
       {/* Main Content */}
       <main className="main-content">
         <nav className="main-nav-tabs">
-          {[
-            { id: 'produtos', title: 'Produtos', subtitle: 'Catálogo de produtos', icon: '📦', color: '#3b82f6' },
-            { id: 'estoque', title: 'Estoque Atual', subtitle: 'Visão geral', icon: '📊', color: '#10b981' },
-            { id: 'movimentacoes', title: 'Histórico de Movimentações', subtitle: 'Entradas e saídas', icon: '🔄', color: '#f59e0b' },
-            { id: 'relatorios', title: 'Relatórios e Indicadores', subtitle: 'Curva ABC e mais', icon: '📈', color: '#8b5cf6' },
-            { id: 'compras', title: 'Compras', subtitle: 'Reposição de estoque', icon: '🛒', color: '#ec4899' },
-            { id: 'crm', title: 'Vendas', subtitle: 'Gestão de vendas', icon: '💰', color: '#14b8a6' },
-            { id: 'pedidos', title: 'Pedidos Solicitados', subtitle: 'Pedidos abertos', icon: '📋', color: '#f43f5e' },
-            { id: 'sistema', title: 'Sistema', subtitle: 'Configurações gerais', icon: '⚙️', color: '#64748b' }
-          ].map(tab => (
+          {navTabs.map(({ id, title, subtitle, Icon, hasBadge }) => (
             <button 
-              key={tab.id}
-              className={`nav-tab-item ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
+              key={id}
+              className={`nav-tab-item ${activeTab === id ? 'active' : ''}`}
+              onClick={() => setActiveTab(id)}
+              style={{ position: 'relative' }}
             >
-              <div className="nav-tab-icon" style={{ color: tab.color, backgroundColor: `${tab.color}15` }}>{tab.icon}</div>
+              <div className="nav-tab-icon"><Icon size={18} /></div>
               <div className="nav-tab-content">
-                <span className="nav-tab-title">{tab.title}</span>
-                <span className="nav-tab-subtitle">{tab.subtitle}</span>
+                <span className="nav-tab-title">{title}</span>
+                <span className="nav-tab-subtitle">{subtitle}</span>
               </div>
+              {hasBadge && (
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--danger)', display: 'inline-block' }} />
+              )}
             </button>
           ))}
         </nav>
@@ -1763,7 +1932,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           <>
             <div className="toolbar glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Catálogo de Produtos</h2>
-              <div style={{ display: 'flex', gap: '1rem' }}>
+              <div className="toolbar-actions-group" style={{ display: 'flex', gap: '1rem' }}>
                 <input type="file" id="import-excel" accept=".xlsx,.csv" style={{display: 'none'}} onChange={handleImportExcel} />
                 <button className="btn-secondary" onClick={() => document.getElementById('import-excel').click()} style={{ color: '#00a650', borderColor: '#00a650' }}>
                   Importar Planilha
@@ -1787,8 +1956,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                     {item.imageUrl ? (
                       <img src={item.imageUrl} alt={item.name} style={{ width: '100%', height: '150px', objectFit: 'contain', background: '#fff', borderRadius: '0.5rem' }} />
                     ) : (
-                      <div style={{ width: '100%', height: '150px', background: 'var(--background-color)', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '3rem', color: 'var(--text-secondary)' }}>
-                        📦
+                      <div style={{ width: '100%', height: '150px', background: '#f8fafc', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+                        <IconPackage size={44} strokeWidth={1.4} />
                       </div>
                     )}
                     <div>
@@ -1846,9 +2015,9 @@ Tenha um dia incrível e cheio de alegrias!`);
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+          <div className="toolbar-actions-group" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
             <button className="btn-secondary" onClick={() => setIsChartModalOpen(true)} style={{ color: 'var(--text-primary)' }}>
-              📊 Ver Gráfico
+              <IconBarChart size={16} /> Ver Gráfico
             </button>
             
             <button className="btn-primary" onClick={() => setIsModalOpen(true)}>
@@ -1915,8 +2084,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                           name: item.name, sku: item.sku, quantity: item.quantity, location: item.location || '', price: item.price, category: item.category || 'Tecnologia', imageUrl: item.imageUrl || '', imageUrls: item.imageUrls || [], freeShipping: item.freeShipping || false, deliveryDays: item.deliveryDays || 3, allowInstallments: item.allowInstallments || false, maxInstallments: item.maxInstallments || 1, hasInterest: item.hasInterest || false, interestRate: item.interestRate || 0
                         });
                         setIsEditModalOpen(true); 
-                      }} title="Ajuste Geral" style={{ fontSize: '1rem' }}>
-                        ⚙️
+                      }} title="Ajuste Geral">
+                        <IconSliders size={15} />
                       </button>
                       {item.isOffer && (
                         <button 
@@ -1950,9 +2119,9 @@ Tenha um dia incrível e cheio de alegrias!`);
 
         {activeTab === 'movimentacoes' && (
           <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+            <div className="mov-header-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
               <h3 style={{ margin: 0 }}>Histórico de Movimentações</h3>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <div className="mov-filters-group" style={{ display: 'flex', gap: '0.5rem' }}>
                 <button className={movementFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('ALL')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>Todas</button>
                 <button className={movementFilter === 'ENTRADA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('ENTRADA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>↓ Entradas</button>
                 <button className={movementFilter === 'SAIDA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('SAIDA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>↑ Saídas</button>
@@ -1980,8 +2149,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <td>{new Date(m.date).toLocaleString('pt-BR')}</td>
                       <td>{m.sku}</td>
                       <td>
-                        <span className={`status-badge ${m.type === 'ENTRADA' ? 'status-in-stock' : m.type === 'SAIDA' ? 'status-low-stock' : m.type === 'PERDA' ? 'status-critical' : 'status-low-stock'}`} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: 'fit-content' }}>
-                          {m.type === 'ENTRADA' ? '↓' : m.type === 'SAIDA' ? '↑' : '⚙️'} {m.type}
+                        <span className={`status-badge ${m.type === 'ENTRADA' ? 'status-in-stock' : m.type === 'SAIDA' ? 'status-low-stock' : m.type === 'PERDA' ? 'status-critical' : 'status-low-stock'}`} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: 'fit-content' }}>
+                          {m.type === 'ENTRADA' ? '↓' : m.type === 'SAIDA' ? '↑' : <IconSliders size={13} />} {m.type}
                         </span>
                       </td>
                       <td>{m.quantity}</td>
@@ -2062,7 +2231,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                               Curva {item.curva}
                             </span>
                           </td>
-                          <td>{item.name} {item.isHighDemand && <span style={{ marginLeft: '0.5rem', background: '#ee4d2d', color: '#fff', fontSize: '0.65rem', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>🔥 Últimas Unidades</span>}</td>
+                          <td>{item.name} {item.isHighDemand && <span style={{ marginLeft: '0.5rem', background: '#ee4d2d', color: '#fff', fontSize: '0.65rem', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 600 }}>Últimas Unidades</span>}</td>
                           <td>{item.sku}</td>
                           <td>{item.quantity}</td>
                           <td><strong>R$ {item.totalValue.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong></td>
@@ -2220,7 +2389,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             <div className="toolbar glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Controle de Vendas (CRM)</h2>
-                <div style={{ display: 'flex', gap: '1rem', marginTop: '0.75rem' }}>
+                <div className="crm-subtabs" style={{ display: 'flex', gap: '1rem', marginTop: '0.75rem' }}>
                   <button className={crmTab === 'dashboard' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('dashboard')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>Dashboard de Vendas</button>
                   <button className={crmTab === 'funil' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('funil')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>Funil de Negociações (Kanban)</button>
                     <button className={crmTab === 'graficos' ? 'btn-primary' : 'btn-secondary'} onClick={() => setCrmTab('graficos')} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>Gráficos de Finanças e Crescimento</button>
@@ -2235,7 +2404,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             
             {crmTab === 'dashboard' && (
               <div className="crm-dashboard">
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
+                <div className="crm-main-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
                   
                   {/* Left Column: Vendas and Meta */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -2298,7 +2467,7 @@ Tenha um dia incrível e cheio de alegrias!`);
 
                   {/* Right Column: Finanças & Clientes */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                    <div style={{ display: 'flex', gap: '1.5rem' }}>
+                    <div className="crm-finance-row" style={{ display: 'flex', gap: '1.5rem' }}>
                       <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', flex: 1 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                           <h3 style={{ margin: 0, color: 'var(--text-primary)' }}>Lucro</h3>
@@ -2347,7 +2516,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                     {/* Controle de Clientes */}
                     <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', flex: 1 }}>
                       <h2 style={{ textAlign: 'center', color: 'var(--text-primary)', marginBottom: '1.5rem' }}>Controle de Clientes</h2>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', marginBottom: '2rem' }}>
+                      <div className="crm-clients-summary" style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', marginBottom: '2rem' }}>
                         <div>
                           <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0 0 0.5rem 0' }}>Vendas no período</p>
                           <h3 style={{ color: 'var(--primary-color)', margin: 0 }}>R$ {totalWonValue.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</h3>
@@ -2366,7 +2535,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                         </div>
                       </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
+                      <div className="crm-clients-lists" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
                         <div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                             <h4 style={{ margin: 0 }}>Top clientes (Mês)</h4>
@@ -2421,7 +2590,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                                     <img src={c.profileImage} alt={c.name} style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
                                   ) : (
                                     <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: '#60a5fa', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.85rem' }}>
-                                      {c.name ? c.name.charAt(0).toUpperCase() : '👤'}
+                                      {c.name ? c.name.charAt(0).toUpperCase() : <IconUser size={16} />}
                                     </div>
                                   )}
                                   <div>
@@ -2988,7 +3157,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               <button className="close-btn" onClick={() => setSystemDetailsModal(null)}>×</button>
             </div>
             
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginBottom: '2rem' }}>
+            <div className="system-details-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginBottom: '2rem' }}>
               <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.5rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
                 <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Dados do Cliente</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -3814,7 +3983,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             </div>
             <div className="form-actions" style={{ justifyContent: 'center' }}>
               <button type="button" className="btn-secondary" onClick={() => setPurchaseItem(null)}>Cancelar</button>
-              <button type="button" className="btn-primary" onClick={confirmAddToCart}>🛒 Adicionar ao Carrinho</button>
+              <button type="button" className="btn-primary" onClick={confirmAddToCart}><IconShoppingCart size={16} /> Adicionar ao Carrinho</button>
             </div>
           </div>
         </div>
@@ -3825,7 +3994,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         <div className="modal-overlay">
           <div className="modal-content glass-panel" style={{ maxWidth: '600px' }}>
             <div className="modal-header">
-              <h2>🛒 Seu Carrinho</h2>
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><IconShoppingCart size={20} /> Seu Carrinho</h2>
               <button className="close-btn" onClick={() => setIsCartOpen(false)}>×</button>
             </div>
             
@@ -4255,7 +4424,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         <div className="modal-overlay" style={{ zIndex: 1100 }}>
           <div className="modal-content glass-panel" style={{ maxWidth: '420px' }}>
             <div className="modal-header">
-              <h2>📋 Cadastrar Despesa</h2>
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><IconClipboardList size={20} /> Cadastrar Despesa</h2>
               <button className="close-btn" onClick={() => setIsExpenseModalOpen(false)}>×</button>
             </div>
             <form onSubmit={handleAddExpense} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
