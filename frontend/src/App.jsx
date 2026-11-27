@@ -1718,8 +1718,19 @@ Tenha um dia incrível e cheio de alegrias!`);
 
   return (
     <div className={`app-container ${insideApp ? 'is-android-app' : ''}`}>
-      {/* Mobile App Topbar (sem hambúrguer — navegação 100% pela barra inferior e avatar) */}
+      {/* Mobile Topbar: no SITE mobile tem hambúrguer (☰) + gaveta; no APP Android não tem hambúrguer e usa barra inferior */}
       <div className="mobile-topbar">
+        {!insideApp && (
+          <button
+            type="button"
+            className="mobile-menu-trigger"
+            onClick={() => setIsMobileMenuOpen(true)}
+            aria-label="Abrir menu de navegação"
+          >
+            <IconMenu size={22} />
+          </button>
+        )}
+
         <div className="mobile-topbar-brand">
           <img src={logo} alt="Logo GESTE" className="mobile-topbar-logo" />
           <div className="mobile-topbar-titles">
@@ -1741,64 +1752,181 @@ Tenha um dia incrível e cheio de alegrias!`);
             )}
           </button>
 
+          {insideApp && (
+            <button
+              type="button"
+              className="mobile-topbar-avatar"
+              onClick={() => {
+                setActiveTab('hub');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              aria-label="Meu Perfil e Menu"
+            >
+              {profileImage ? (
+                <img src={profileImage} alt="Perfil" />
+              ) : (
+                (currentUser.name || 'G').charAt(0).toUpperCase()
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Gaveta Lateral Mobile: SOMENTE no navegador mobile (fora do APK) */}
+      {!insideApp && (
+        <>
+          <div
+            className={`mobile-drawer-backdrop ${isMobileMenuOpen ? 'open' : ''}`}
+            onClick={() => setIsMobileMenuOpen(false)}
+            aria-hidden={!isMobileMenuOpen}
+          />
+          <aside
+            className={`mobile-sidebar-drawer ${isMobileMenuOpen ? 'open' : ''}`}
+            aria-label="Menu principal"
+          >
+            <div className="mobile-sidebar-header">
+              <button
+                type="button"
+                className="mobile-drawer-close"
+                onClick={() => setIsMobileMenuOpen(false)}
+                aria-label="Fechar menu"
+              >
+                <IconClose size={18} />
+              </button>
+              <div className="mobile-sidebar-brand">
+                <img src={logo} alt="Logo GESTE" className="mobile-sidebar-logo" />
+                <div className="mobile-sidebar-brand-title">GESTE</div>
+                <div className="mobile-sidebar-brand-sub">CONTROLE DE ESTOQUE</div>
+              </div>
+            </div>
+
+            <nav className="mobile-sidebar-nav">
+              {navTabs.map(({ id, title, Icon, hasBadge }) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`mobile-sidebar-item ${isActive ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveTab(id);
+                      setIsMobileMenuOpen(false);
+                    }}
+                  >
+                    <Icon size={19} className="mobile-sidebar-icon" />
+                    <span className="mobile-sidebar-label">{title}</span>
+                    {hasBadge && <span className="mobile-sidebar-dot" />}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="mobile-sidebar-footer">
+              <div className="mobile-sidebar-user-card">
+                <button
+                  type="button"
+                  className="mobile-sidebar-avatar"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Alterar foto de perfil"
+                >
+                  {profileImage ? (
+                    <img src={profileImage} alt="Perfil" />
+                  ) : (
+                    (currentUser.name || 'G').charAt(0).toUpperCase()
+                  )}
+                </button>
+                <div
+                  className="mobile-sidebar-user-info"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleOpenProfileModal();
+                  }}
+                >
+                  <div className="mobile-sidebar-user-name">{currentUser.name}</div>
+                  <div className="mobile-sidebar-user-role">{currentUser.role || 'Vendedor'}</div>
+                </div>
+                <button
+                  type="button"
+                  className="mobile-sidebar-settings-btn"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleOpenProfileModal();
+                  }}
+                  aria-label="Editar perfil"
+                  title="Editar perfil"
+                >
+                  <IconSettings size={18} />
+                </button>
+              </div>
+
+              <a
+                href="/GESTE-Gestao.apk"
+                download="GESTE-Gestao.apk"
+                className="mobile-sidebar-apk-link"
+                onClick={() => {
+                  try { localStorage.setItem('geste_gestao_app_banner_hidden', 'downloaded'); } catch {}
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <IconSmartphone size={17} />
+                <span>Baixar App Android</span>
+              </a>
+
+              <button
+                type="button"
+                className="mobile-sidebar-logout"
+                onClick={handleLogout}
+              >
+                <IconLogOut size={17} />
+                <span>Sair</span>
+              </button>
+            </div>
+          </aside>
+        </>
+      )}
+
+      <AppInstallBanner />
+
+      {/* Barra Inferior Fixa: EXCLUSIVA do aplicativo Android (APK) */}
+      {insideApp && (
+        <nav className="mobile-bottom-nav" aria-label="Navegação do aplicativo">
+          {[
+            { id: 'estoque', label: 'Estoque', Icon: IconLayoutGrid },
+            { id: 'produtos', label: 'Produtos', Icon: IconPackage },
+            { id: 'movimentacoes', label: 'Histórico', Icon: IconArrowLeftRight },
+            { id: 'crm', label: 'Vendas', Icon: IconBadgeDollar },
+          ].map(({ id, label, Icon }) => {
+            const isActive = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`mobile-bottom-nav-item ${isActive ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveTab(id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              >
+                <Icon size={20} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
           <button
             type="button"
-            className="mobile-topbar-avatar"
+            className={`mobile-bottom-nav-item ${['hub', 'relatorios', 'compras', 'pedidos', 'sistema'].includes(activeTab) ? 'active' : ''}`}
             onClick={() => {
               setActiveTab('hub');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            aria-label="Meu Perfil e Menu"
+            style={{ position: 'relative' }}
           >
-            {profileImage ? (
-              <img src={profileImage} alt="Perfil" />
-            ) : (
-              (currentUser.name || 'G').charAt(0).toUpperCase()
-            )}
+            <IconUser size={20} />
+            <span>Menu</span>
+            {hasUnreadAdmin && <span className="mobile-bottom-nav-dot" />}
           </button>
-        </div>
-      </div>
-
-      <AppInstallBanner />
-
-      {/* Mobile Bottom App Navigation Bar (todos os acessos na barra inferior, sem hambúrguer) */}
-      <nav className="mobile-bottom-nav" aria-label="Navegação do aplicativo">
-        {[
-          { id: 'estoque', label: 'Estoque', Icon: IconLayoutGrid },
-          { id: 'produtos', label: 'Produtos', Icon: IconPackage },
-          { id: 'movimentacoes', label: 'Histórico', Icon: IconArrowLeftRight },
-          { id: 'crm', label: 'Vendas', Icon: IconBadgeDollar },
-        ].map(({ id, label, Icon }) => {
-          const isActive = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              className={`mobile-bottom-nav-item ${isActive ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab(id);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            >
-              <Icon size={20} />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className={`mobile-bottom-nav-item ${['hub', 'relatorios', 'compras', 'pedidos', 'sistema'].includes(activeTab) ? 'active' : ''}`}
-          onClick={() => {
-            setActiveTab('hub');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          style={{ position: 'relative' }}
-        >
-          <IconUser size={20} />
-          <span>Menu</span>
-          {hasUnreadAdmin && <span className="mobile-bottom-nav-dot" />}
-        </button>
-      </nav>
+        </nav>
+      )}
 
       {/* Header (Desktop e Tablet >= 768px — preservado intacto) */}
       <header className="glass-panel desktop-header" style={{ padding: '1rem 2rem' }}>
