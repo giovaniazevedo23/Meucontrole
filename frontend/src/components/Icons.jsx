@@ -145,3 +145,18 @@ export const IconUser = ({ size = 16, ...props }) => (
     <circle cx="12" cy="7" r="4" />
   </svg>
 );
+
+export const IconSmartphone = ({ size = 18, ...props }) => (
+  <svg {...defaultProps} width={size} height={size} {...props}>
+    <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+    <line x1="12" y1="18" x2="12.01" y2="18" />
+  </svg>
+);
+
+export const IconDownload = ({ size = 16, ...props }) => (
+  <svg {...defaultProps} width={size} height={size} {...props}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);

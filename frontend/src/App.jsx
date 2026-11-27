@@ -29,7 +29,9 @@ import {
   IconSliders,
   IconShoppingCart,
   IconUser,
+  IconSmartphone,
 } from './components/Icons';
+import AppInstallBanner, { isRunningInAndroidApp } from './components/AppInstallBanner';
 const getStatusDetails = (qty) => { const quantity = Number(qty);
   if (quantity <= 5) return { text: 'Estoque Crítico', className: 'status-critical' };
   if (quantity <= 20) return { text: 'Estoque Baixo', className: 'status-low-stock' };
@@ -1549,6 +1551,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
           <div className="responsive-admin-login-image"></div>
         </div>
+        <AppInstallBanner />
       </div>
     );
   }
@@ -1700,6 +1703,21 @@ Tenha um dia incrível e cheio de alegrias!`);
             </button>
           </div>
 
+          {!isRunningInAndroidApp() && (
+            <a
+              href="/GESTE-Gestao.apk"
+              download="GESTE-Gestao.apk"
+              className="mobile-sidebar-apk-link"
+              onClick={() => {
+                try { localStorage.setItem('geste_gestao_app_banner_hidden', 'downloaded'); } catch {}
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <IconSmartphone size={17} />
+              <span>Baixar App Android</span>
+            </a>
+          )}
+
           <button
             type="button"
             className="mobile-sidebar-logout"
@@ -1710,6 +1728,8 @@ Tenha um dia incrível e cheio de alegrias!`);
           </button>
         </div>
       </aside>
+
+      <AppInstallBanner />
 
       {/* Header (Desktop e Tablet >= 768px — preservado intacto) */}
       <header className="glass-panel desktop-header" style={{ padding: '1rem 2rem' }}>
