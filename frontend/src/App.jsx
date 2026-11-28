@@ -30,6 +30,11 @@ import {
   IconShoppingCart,
   IconUser,
   IconSmartphone,
+  IconChevronDown,
+  IconEdit,
+  IconCamera,
+  IconAlertTriangle,
+  IconLayers,
 } from './components/Icons';
 import AppInstallBanner, { isRunningInAndroidApp } from './components/AppInstallBanner';
 const maskCpfDisplay = (value) => {
@@ -337,8 +342,11 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [isEmitindoNfe, setIsEmitindoNfe] = useState(false);
   const [isNfeListModalOpen, setIsNfeListModalOpen] = useState(false);
 
-  // Profile Edit Modal States
+  // Profile Edit Modal & Dropdown States
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [tempProfile, setTempProfile] = useState({ name: '', role: '', company: '', companyCnpj: '' });
 
   // Dynamic Chart Data based on movements from Jan to Dec
@@ -2013,25 +2021,91 @@ Tenha um dia incrível e cheio de alegrias!`);
   ];
   const activeTabInfo = activeTab === 'hub'
     ? { id: 'hub', title: 'Menu & Perfil', subtitle: 'Sua conta e módulos' }
-    : (navTabs.find(t => t.id === activeTab) || navTabs[1]);
+    : activeTab === 'perfil'
+      ? { id: 'perfil', title: 'Meu Perfil', subtitle: 'Dados pessoais, empresa e acesso' }
+      : (navTabs.find(t => t.id === activeTab) || navTabs[1]);
   const insideApp = isRunningInAndroidApp();
 
-  const handleOpenProfileModal = () => {
+  const syncTempProfileFromUser = () => {
     setTempProfile({
       name: currentUser.name || '',
       role: currentUser.role || 'Vendedor',
       company: currentUser.company || '',
       companyCnpj: currentUser.companyCnpj || currentUser.cnpj || ''
     });
+  };
+
+  const handleOpenProfileModal = () => {
+    syncTempProfileFromUser();
+    setProfileFeedback(null);
+    setIsProfileMenuOpen(false);
     setIsProfileModalOpen(true);
+  };
+
+  const handleOpenProfilePage = () => {
+    syncTempProfileFromUser();
+    setProfileFeedback(null);
+    setIsProfileMenuOpen(false);
+    setIsMobileMenuOpen(false);
+    setActiveTab('perfil');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveProfile = async (closeModal = false) => {
+    const cleanEmail = (currentUser?.email || loginData?.email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      setProfileFeedback({ type: 'error', text: 'Não foi possível identificar o e-mail da conta.' });
+      return;
+    }
+    setIsSavingProfile(true);
+    setProfileFeedback(null);
+    try {
+      const userRef = doc(db, 'users', cleanEmail);
+      const updatedFields = {
+        name: (tempProfile.name || '').trim() || currentUser.name,
+        role: tempProfile.role || currentUser.role || 'Vendedor',
+        company: (tempProfile.company || '').trim() || currentUser.company,
+        companyCnpj: tempProfile.companyCnpj || '',
+        cnpj: tempProfile.companyCnpj || ''
+      };
+      await setDoc(userRef, updatedFields, { merge: true });
+      const nextUser = { ...currentUser, ...updatedFields };
+      setCurrentUser(nextUser);
+      try { localStorage.setItem('controle_user', JSON.stringify(nextUser)); } catch {}
+      setProfileFeedback({ type: 'success', text: 'Dados do perfil salvos com sucesso!' });
+      if (closeModal) {
+        setIsProfileModalOpen(false);
+      }
+    } catch (e) {
+      console.error(e);
+      setProfileFeedback({ type: 'error', text: 'Erro ao atualizar o perfil. Tente novamente.' });
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handleLogout = async () => {
     setIsMobileMenuOpen(false);
+    setIsProfileMenuOpen(false);
     try { await signOut(auth); } catch {}
     localStorage.removeItem('controle_user');
     setCurrentUser(null);
   };
+
+  const sidebarGroups = [
+    {
+      label: 'Operação',
+      items: ['produtos', 'estoque', 'movimentacoes', 'pedidos']
+    },
+    {
+      label: 'Comercial',
+      items: ['crm', 'compras', 'relatorios']
+    },
+    {
+      label: 'Conta & Sistema',
+      items: ['perfil', 'sistema']
+    }
+  ];
 
   return (
     <div className={`app-container ${insideApp ? 'is-android-app' : ''}`}>
@@ -2154,10 +2228,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 </button>
                 <div
                   className="mobile-sidebar-user-info"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    handleOpenProfileModal();
-                  }}
+                  onClick={handleOpenProfilePage}
                 >
                   <div className="mobile-sidebar-user-name">{currentUser.name}</div>
                   <div className="mobile-sidebar-user-role">{currentUser.role || 'Vendedor'}</div>
@@ -2165,14 +2236,11 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <button
                   type="button"
                   className="mobile-sidebar-settings-btn"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    handleOpenProfileModal();
-                  }}
+                  onClick={handleOpenProfilePage}
                   aria-label="Editar perfil"
                   title="Editar perfil"
                 >
-                  <IconSettings size={18} />
+                  <IconEdit size={17} />
                 </button>
               </div>
 
@@ -2245,126 +2313,272 @@ Tenha um dia incrível e cheio de alegrias!`);
         </nav>
       )}
 
-      {/* Header (Desktop e Tablet >= 768px — preservado intacto) */}
-      <header className="glass-panel desktop-header" style={{ padding: '1rem 2rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <img src={logo} alt="Logo GESTE" style={{ height: '45px', width: '45px', objectFit: 'cover', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }} />
-          <h1 style={{ margin: 0, fontSize: '1.75rem' }}>GESTE</h1>
-        </div>
-        
-        <div style={{ display: 'flex', alignItems: 'center', gap: '2rem', marginLeft: 'auto' }}>
-          <div 
-            style={{ position: 'relative', cursor: 'pointer', padding: '0.5rem', display: 'flex', alignItems: 'center' }} 
-            onClick={() => setShowNotifications(true)}
-            title="Configurações e Alertas"
-          >
-            <IconBell size={22} style={{ color: '#333' }} />
-            {lowStockAlertsCount > 0 && (
-              <span style={{ position: 'absolute', top: '0', right: '0', background: 'var(--danger)', color: 'white', borderRadius: '50%', padding: '2px 6px', fontSize: '0.7rem', fontWeight: 'bold' }}>
-                {lowStockAlertsCount}
+      {/* Input oculto de foto de perfil (compartilhado entre sidebar, header e página Meu Perfil) */}
+      <input 
+        type="file" 
+        accept="image/*" 
+        ref={fileInputRef} 
+        style={{ display: 'none' }} 
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            setProfileImage(URL.createObjectURL(file));
+          }
+        }} 
+      />
+
+      {/* Sidebar Lateral Fixa (Desktop e Tablet >= 768px — fora do APK) */}
+      {!insideApp && (
+        <aside className="desktop-sidebar" aria-label="Navegação lateral">
+          <div className="desktop-sidebar-brand">
+            <img src={logo} alt="Logo GESTE" className="desktop-sidebar-logo" />
+            <div className="desktop-sidebar-brand-text">
+              <span className="desktop-sidebar-title">GESTE</span>
+              <span className="desktop-sidebar-company" title={currentUser.company}>
+                {currentUser.company || 'Controle de Estoque'}
               </span>
+            </div>
+          </div>
+
+          <nav className="desktop-sidebar-nav">
+            {sidebarGroups.map((group) => (
+              <div key={group.label} className="desktop-sidebar-group">
+                <div className="desktop-sidebar-group-label">{group.label}</div>
+                {group.items.map((itemId) => {
+                  if (itemId === 'perfil') {
+                    const isActive = activeTab === 'perfil';
+                    return (
+                      <button
+                        key="perfil"
+                        type="button"
+                        className={`desktop-sidebar-link ${isActive ? 'active' : ''}`}
+                        onClick={handleOpenProfilePage}
+                      >
+                        <IconUser size={18} className="desktop-sidebar-link-icon" />
+                        <span className="desktop-sidebar-link-text">Meu Perfil</span>
+                      </button>
+                    );
+                  }
+                  const tab = navTabs.find(t => t.id === itemId);
+                  if (!tab) return null;
+                  const TabIcon = tab.Icon;
+                  const isActive = activeTab === tab.id;
+                  const showSystemBadge = tab.id === 'sistema' && isAdmin && pendingApprovals.length > 0;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={`desktop-sidebar-link ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                        setIsProfileMenuOpen(false);
+                      }}
+                    >
+                      <TabIcon size={18} className="desktop-sidebar-link-icon" />
+                      <span className="desktop-sidebar-link-text">{tab.title}</span>
+                      {tab.hasBadge && <span className="desktop-sidebar-badge-dot" />}
+                      {showSystemBadge && (
+                        <span className="desktop-sidebar-badge-count">{pendingApprovals.length}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+
+          <div className="desktop-sidebar-footer">
+            <button
+              type="button"
+              className={`desktop-sidebar-account ${activeTab === 'perfil' ? 'active' : ''}`}
+              onClick={handleOpenProfilePage}
+              title="Abrir Meu Perfil para editar seus dados"
+            >
+              <div className="desktop-sidebar-account-avatar">
+                {profileImage ? (
+                  <img src={profileImage} alt="Perfil" />
+                ) : (
+                  (currentUser.name || 'G').charAt(0).toUpperCase()
+                )}
+              </div>
+              <div className="desktop-sidebar-account-info">
+                <div className="desktop-sidebar-account-name">{currentUser.name}</div>
+                <div className="desktop-sidebar-account-role">{currentUser.role || 'Vendedor'}</div>
+              </div>
+              <span className="desktop-sidebar-edit-pill" aria-hidden="true">
+                <IconEdit size={14} />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="desktop-sidebar-logout"
+              onClick={handleLogout}
+              title="Sair do sistema"
+            >
+              <IconLogOut size={16} />
+              <span>Sair da conta</span>
+            </button>
+          </div>
+        </aside>
+      )}
+
+      {/* Área Principal (Desktop: coluna direita com header plano + conteúdo alinhado; Mobile/APK: display contents) */}
+      <div className="desktop-workspace">
+      {/* Header Plano Desktop (>= 768px) */}
+      <header className="desktop-header">
+        <div className="desktop-header-left">
+          <h1 className="desktop-header-page-title">{activeTabInfo.title}</h1>
+          <span className="desktop-header-subtitle">
+            {activeTabInfo.subtitle}
+            {currentUser.company ? ` · ${currentUser.company}` : ''}
+          </span>
+        </div>
+
+        <div className="desktop-header-right">
+          <button
+            type="button"
+            className="desktop-header-icon-btn"
+            onClick={() => setShowNotifications(true)}
+            title="Alertas de estoque e notificações"
+            aria-label="Alertas e notificações"
+          >
+            <IconBell size={19} />
+            {lowStockAlertsCount > 0 && (
+              <span className="desktop-header-bell-badge">{lowStockAlertsCount}</span>
+            )}
+          </button>
+
+          {/* Menu Interativo do Perfil (com seta clara e dropdown) */}
+          <div className="desktop-profile-menu-wrap">
+            <button
+              type="button"
+              className={`desktop-profile-trigger ${isProfileMenuOpen ? 'open' : ''}`}
+              onClick={() => setIsProfileMenuOpen(prev => !prev)}
+              aria-expanded={isProfileMenuOpen}
+              aria-haspopup="menu"
+              title="Abrir menu do perfil"
+            >
+              <div className="desktop-profile-avatar">
+                {profileImage ? (
+                  <img src={profileImage} alt="Perfil" />
+                ) : (
+                  (currentUser.name || 'G').charAt(0).toUpperCase()
+                )}
+              </div>
+              <div className="desktop-profile-meta">
+                <span className="desktop-profile-name">{currentUser.name}</span>
+                <span className="desktop-profile-role">{currentUser.role || 'Vendedor'}</span>
+              </div>
+              <IconChevronDown size={16} className={`desktop-profile-chevron ${isProfileMenuOpen ? 'open' : ''}`} />
+            </button>
+
+            {isProfileMenuOpen && (
+              <>
+                <div
+                  className="desktop-profile-backdrop"
+                  onClick={() => setIsProfileMenuOpen(false)}
+                />
+                <div className="desktop-profile-dropdown" role="menu">
+                  <div className="desktop-profile-dropdown-header">
+                    <div className="desktop-profile-dropdown-name">{currentUser.name}</div>
+                    <div className="desktop-profile-dropdown-email">{currentUser.email}</div>
+                    <div className="desktop-profile-dropdown-company">
+                      {currentUser.company} {currentUser.companyCnpj || currentUser.cnpj ? `· ${currentUser.companyCnpj || currentUser.cnpj}` : ''}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="desktop-profile-dropdown-item"
+                    onClick={handleOpenProfilePage}
+                  >
+                    <IconEdit size={16} />
+                    <span>Meu Perfil e Dados</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="desktop-profile-dropdown-item"
+                    onClick={() => {
+                      setIsProfileMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                  >
+                    <IconCamera size={16} />
+                    <span>Alterar Foto</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="desktop-profile-dropdown-item"
+                    onClick={() => {
+                      setIsProfileMenuOpen(false);
+                      setActiveTab('sistema');
+                    }}
+                  >
+                    <IconSettings size={16} />
+                    <span>Configurações do Sistema</span>
+                  </button>
+
+                  <div className="desktop-profile-dropdown-divider" />
+
+                  <button
+                    type="button"
+                    className="desktop-profile-dropdown-item danger"
+                    onClick={handleLogout}
+                  >
+                    <IconLogOut size={16} />
+                    <span>Sair da Conta</span>
+                  </button>
+                </div>
+              </>
             )}
           </div>
-          
-          {/* User Profile Header */}
-          <div className="user-profile-header" style={{ display: 'flex', alignItems: 'center', gap: '1rem', paddingLeft: '1.5rem', borderLeft: '1px solid var(--glass-border)' }}>
-            <div style={{ textAlign: 'right', cursor: 'pointer' }} onClick={handleOpenProfileModal} title="Clique para editar o seu perfil">
-              <div style={{ fontWeight: 'bold', color: 'var(--text-primary)', fontSize: '0.9rem' }}>
-                {currentUser.name} <span style={{fontSize: '0.75rem', fontWeight: 'normal', color: 'var(--primary-color)'}}>({currentUser.role || 'Vendedor'})</span>
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{currentUser.company} | CNPJ: {currentUser.companyCnpj || currentUser.cnpj}</div>
-            </div>
-            
-            <div 
-              onClick={() => fileInputRef.current.click()}
-              style={{ 
-                width: '45px', height: '45px', borderRadius: '50%', background: profileImage ? 'none' : 'linear-gradient(135deg, var(--primary-color), var(--primary-hover))', 
-                color: 'white', display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '1.2rem', fontWeight: 'bold', boxShadow: '0 4px 10px rgba(255, 146, 28, 0.3)',
-                cursor: 'pointer', overflow: 'hidden', border: profileImage ? '2px solid var(--primary-color)' : 'none'
-              }}
-              title="Clique para alterar a foto de perfil"
-            >
-              {profileImage ? (
-                <img src={profileImage} alt="Perfil" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                currentUser.name.charAt(0).toUpperCase()
-              )}
-            </div>
-            <input 
-              type="file" 
-              accept="image/*" 
-              ref={fileInputRef} 
-              style={{ display: 'none' }} 
-              onChange={(e) => {
-                const file = e.target.files[0];
-                if (file) {
-                  setProfileImage(URL.createObjectURL(file));
-                }
-              }} 
-            />
-          </div>
-          
-          {/* Logout Button */}
-          <button 
-            onClick={handleLogout} 
-            style={{
-              background: 'none',
-              border: '1px solid var(--danger)',
-              color: 'var(--danger)',
-              borderRadius: '8px',
-              padding: '0.4rem 0.8rem',
-              cursor: 'pointer',
-              fontWeight: 'bold',
-              fontSize: '0.85rem',
-              marginLeft: '0.5rem'
-            }}
-            title="Sair do sistema"
-          >
-            Sair
-          </button>
         </div>
       </header>
 
-      {/* Stats */}
-      {activeTab !== 'hub' && (
+      <div className="desktop-workspace-body">
+      {/* Faixa Unificada de Indicadores */}
+      {activeTab !== 'hub' && activeTab !== 'perfil' && (
       <div className="stats-container">
         <div className="stat-card glass-panel">
-          <span className="stat-title">Total de Produtos (SKUs)</span>
-          <span className="stat-value">{totalItems}</span>
+          <div className="stat-icon-badge orange" aria-hidden="true">
+            <IconPackage size={18} />
+          </div>
+          <div className="stat-card-body">
+            <span className="stat-title">Total de Produtos (SKUs)</span>
+            <span className="stat-value">{totalItems}</span>
+          </div>
         </div>
         <div className="stat-card glass-panel">
-          <span className="stat-title">Itens Físicos</span>
-          <span className="stat-value">{totalQuantity}</span>
+          <div className="stat-icon-badge slate" aria-hidden="true">
+            <IconLayers size={18} />
+          </div>
+          <div className="stat-card-body">
+            <span className="stat-title">Itens Físicos</span>
+            <span className="stat-value">{totalQuantity}</span>
+          </div>
         </div>
         <div className="stat-card glass-panel">
-          <span className="stat-title">Estoque Baixo / Crítico</span>
-          <span className="stat-value" style={{ display: 'flex', gap: '0.5rem' }}>
-            <span style={{ color: 'var(--warning)' }} title="Estoque Baixo">{lowStockItems}</span>
-            <span style={{ color: 'var(--text-secondary)' }}>/</span>
-            <span style={{ color: 'var(--danger)' }} title="Estoque Crítico">{criticalStockItems}</span>
-          </span>
+          <div className="stat-icon-badge alert" aria-hidden="true">
+            <IconAlertTriangle size={18} />
+          </div>
+          <div className="stat-card-body">
+            <span className="stat-title">Estoque Baixo / Crítico</span>
+            <span className="stat-value" style={{ display: 'flex', gap: '0.4rem', alignItems: 'baseline' }}>
+              <span style={{ color: 'var(--warning)' }} title="Estoque Baixo">{lowStockItems}</span>
+              <span style={{ color: '#cbd5e1', fontSize: '1.1rem', fontWeight: 500 }}>/</span>
+              <span style={{ color: 'var(--danger)' }} title="Estoque Crítico">{criticalStockItems}</span>
+            </span>
+          </div>
         </div>
       </div>
       )}
 
       {/* Aviso de Aprovações Pendentes (exclusivo Administrador) */}
       {isAdmin && pendingApprovals.length > 0 && (
-        <div
-          style={{
-            margin: '0 0.85rem',
-            background: '#fff7ed',
-            border: '1px solid rgba(255, 146, 28, 0.4)',
-            borderRadius: '14px',
-            padding: '0.85rem 1rem',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.75rem',
-            fontSize: '0.86rem',
-            color: '#9a3412',
-          }}
-        >
+        <div className="pending-approvals-banner">
           <span>
             <strong>{pendingApprovals.length} {pendingApprovals.length === 1 ? 'novo cadastro aguardando' : 'novos cadastros aguardando'} aprovação</strong> para acessar {currentUser.company}.
           </span>
@@ -2400,6 +2614,170 @@ Tenha um dia incrível e cheio de alegrias!`);
             </button>
           ))}
         </nav>
+
+        {activeTab === 'perfil' && (
+          <div className="profile-page-grid">
+            <div className="profile-summary-card">
+              <div className="profile-avatar-block">
+                <div className="profile-large-avatar">
+                  {profileImage ? (
+                    <img src={profileImage} alt="Perfil" />
+                  ) : (
+                    (currentUser.name || 'G').charAt(0).toUpperCase()
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary profile-photo-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <IconCamera size={15} /> Alterar foto
+                </button>
+              </div>
+
+              <div className="profile-identity">
+                <h3>{currentUser.name}</h3>
+                <span className="profile-role-pill">{currentUser.role || 'Vendedor'}</span>
+                <p className="profile-email-text">{currentUser.email}</p>
+              </div>
+
+              <div className="profile-company-meta">
+                <div>
+                  <span className="profile-meta-label">Empresa</span>
+                  <span className="profile-meta-value">{currentUser.company || 'Não informada'}</span>
+                </div>
+                <div>
+                  <span className="profile-meta-label">CNPJ</span>
+                  <span className="profile-meta-value">{currentUser.companyCnpj || currentUser.cnpj || '—'}</span>
+                </div>
+              </div>
+
+              <div className="profile-quick-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={async () => {
+                    if (!currentUser.email) return;
+                    try {
+                      auth.languageCode = 'pt-BR';
+                      await sendPasswordResetEmail(auth, currentUser.email);
+                      setProfileFeedback({ type: 'success', text: `Link de redefinição de senha enviado para ${currentUser.email}.` });
+                    } catch (err) {
+                      setProfileFeedback({ type: 'error', text: 'Não foi possível enviar o e-mail de redefinição.' });
+                    }
+                  }}
+                >
+                  Enviar e-mail de nova senha
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger"
+                  style={{ width: '100%', justifyContent: 'center', padding: '0.68rem 1rem' }}
+                  onClick={handleLogout}
+                >
+                  <IconLogOut size={16} /> Sair da conta
+                </button>
+              </div>
+            </div>
+
+            <div className="profile-form-card">
+              <div className="profile-form-header">
+                <h2>Editar Dados da Conta</h2>
+                <p>Mantenha seu nome, cargo e dados da empresa atualizados no GESTE.</p>
+              </div>
+
+              {profileFeedback && (
+                <div className={`auth-feedback-box ${profileFeedback.type}`} style={{ marginBottom: '1rem' }}>
+                  {profileFeedback.text}
+                </div>
+              )}
+
+              <div className="profile-form-grid">
+                <div className="form-group">
+                  <label>E-mail de Acesso</label>
+                  <input
+                    type="email"
+                    value={currentUser.email || ''}
+                    disabled
+                    style={{ backgroundColor: '#f1f5f9', color: '#64748b', cursor: 'not-allowed' }}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Seu Nome Completo</label>
+                  <input
+                    type="text"
+                    value={tempProfile.name}
+                    onChange={(e) => setTempProfile({ ...tempProfile, name: e.target.value })}
+                    placeholder="Seu nome"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Função / Cargo</label>
+                  <select
+                    value={tempProfile.role}
+                    onChange={(e) => setTempProfile({ ...tempProfile, role: e.target.value })}
+                    className="profile-select-input"
+                  >
+                    <option value="Administrador">Administrador</option>
+                    <option value="Gerente">Gerente</option>
+                    <option value="Vendedor">Vendedor</option>
+                    <option value="Estoque">Estoque</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Nome da Empresa (Loja)</label>
+                  <input
+                    type="text"
+                    value={tempProfile.company}
+                    onChange={(e) => setTempProfile({ ...tempProfile, company: e.target.value })}
+                    placeholder="Nome da empresa"
+                  />
+                </div>
+
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label>CNPJ da Empresa</label>
+                  <input
+                    type="text"
+                    placeholder="00.000.000/0000-00"
+                    value={tempProfile.companyCnpj}
+                    maxLength={18}
+                    onChange={(e) => {
+                      let v = e.target.value.replace(/\D/g, '');
+                      if (v.length > 14) v = v.slice(0, 14);
+                      v = v.replace(/^(\d{2})(\d)/, '$1.$2');
+                      v = v.replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3');
+                      v = v.replace(/\.(\d{3})(\d)/, '.$1/$2');
+                      v = v.replace(/(\d{4})(\d)/, '$1-$2');
+                      setTempProfile({ ...tempProfile, companyCnpj: v });
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="profile-form-footer">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={syncTempProfileFromUser}
+                >
+                  Descartar alterações
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={isSavingProfile}
+                  onClick={() => handleSaveProfile(false)}
+                >
+                  {isSavingProfile ? 'Salvando...' : 'Salvar Alterações'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {activeTab === 'hub' && (
           <div className="mobile-hub-screen">
@@ -4097,6 +4475,13 @@ Tenha um dia incrível e cheio de alegrias!`);
 
       </main>
 
+      {/* Footer */}
+      <footer className="app-footer">
+        © 2026 Direitos Reservados GESTE
+      </footer>
+      </div>
+      </div>
+
       {systemDetailsModal && (() => {
         // Enrich deal data with real-time Firebase customers data and spreadsheet data if needed
         const d = systemDetailsModal;
@@ -5133,33 +5518,9 @@ Tenha um dia incrível e cheio de alegrias!`);
             
             <div className="form-actions">
               <button type="button" className="btn-secondary" onClick={() => setIsProfileModalOpen(false)}>Cancelar</button>
-              <button type="button" className="btn-primary" onClick={async () => {
-                const cpfClean = currentUser.cpf.replace(/\D/g, '');
-                const userRef = doc(db, 'users', loginData.email);
-                try {
-                  await setDoc(userRef, {
-                    name: tempProfile.name,
-                    role: tempProfile.role,
-                    company: tempProfile.company,
-                    companyCnpj: tempProfile.companyCnpj,
-                    cnpj: tempProfile.companyCnpj
-                  }, { merge: true });
-                  
-                  setCurrentUser({
-                    ...currentUser, 
-                    name: tempProfile.name,
-                    role: tempProfile.role,
-                    company: tempProfile.company,
-                    companyCnpj: tempProfile.companyCnpj,
-                    cnpj: tempProfile.companyCnpj
-                  });
-                  setIsProfileModalOpen(false);
-                  alert("Perfil atualizado com sucesso! Os produtos cadastrados a partir de agora estarão no novo CNPJ.");
-                } catch (e) {
-                  console.error(e);
-                  alert("Erro ao atualizar o perfil. Tente novamente.");
-                }
-              }}>Salvar Alterações</button>
+              <button type="button" className="btn-primary" disabled={isSavingProfile} onClick={() => handleSaveProfile(true)}>
+                {isSavingProfile ? 'Salvando...' : 'Salvar Alterações'}
+              </button>
             </div>
           </div>
         </div>
@@ -5632,20 +5993,6 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         </div>
       )}
-
-      {/* Footer */}
-      <footer style={{
-        marginTop: 'auto',
-        textAlign: 'center',
-        padding: '2rem 1rem',
-        fontSize: '0.85rem',
-        color: 'var(--text-secondary)',
-        borderTop: '1px solid var(--glass-border)',
-        width: '100%',
-        background: 'transparent'
-      }}>
-        © 2026 Direitos Reservados GESTE
-      </footer>
     </div>
   );
 }
