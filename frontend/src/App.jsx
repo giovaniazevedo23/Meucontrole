@@ -38,6 +38,8 @@ import {
   IconLock,
   IconCheck,
   IconSparkles,
+  IconArrowLeft,
+  IconMessageCircle,
 } from './components/Icons';
 import AppInstallBanner, { isRunningInAndroidApp } from './components/AppInstallBanner';
 const maskCpfDisplay = (value) => {
@@ -389,6 +391,13 @@ function App() {
   const [newOrder, setNewOrder] = useState({ supplier: '', cnpj: '', products: [], document: '', issueDate: '', totalValue: 0 });
   const [orderProduct, setOrderProduct] = useState({ sku: '', name: '', quantity: 1, price: 0, location: '' });
   const [showNotifications, setShowNotifications] = useState(false);
+  const [adminNotifTab, setAdminNotifTab] = useState('todas'); // 'todas' | 'mensagens' | 'estoque' | 'equipe'
+  const [adminLiveMsgToast, setAdminLiveMsgToast] = useState(null); // { dealId, client, text }
+  const [adminPushEnabled, setAdminPushEnabled] = useState(() => {
+    try { return typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem('geste_admin_push') !== 'false'; } catch { return false; }
+  });
+  const adminSessionStartRef = React.useRef(Date.now());
+  const pushedAdminMsgRef = React.useRef(new Set());
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [movementFilter, setMovementFilter] = useState('ALL'); // ALL, ENTRADA, SAIDA
   
@@ -411,12 +420,32 @@ Para deixar o seu aniversário ainda mais especial, preparamos um presente exclu
 Aproveite, pois ele é válido por tempo limitado!
 
 Clique no link abaixo para escolher o seu presente:
-🌐 https://cprodutos-controle.onrender.com/
+🌐 https://geste.onrender.com/
 
 Tenha um dia incrível e cheio de alegrias!`);
   const [birthdayDiscount, setBirthdayDiscount] = useState(25);
   
-  const hasUnreadAdmin = deals.some(d => d.source === 'vitrine' && d.status !== 'Ganho' && d.status !== 'Perdido' && !d.viewedByAdmin);
+  const unreadClientMsgDeals = deals
+    .filter(d => {
+      if (!Array.isArray(d.messages) || d.messages.length === 0) return false;
+      const lastNonSystem = [...d.messages].reverse().find(m => m.role !== 'system');
+      return lastNonSystem?.role === 'client' && !d.chatViewedByAdmin;
+    })
+    .sort((a, b) => {
+      const aLast = [...a.messages].reverse().find(m => m.role === 'client');
+      const bLast = [...b.messages].reverse().find(m => m.role === 'client');
+      return new Date(bLast?.date || b.date || 0).getTime() - new Date(aLast?.date || a.date || 0).getTime();
+    });
+
+  const clientChatDeals = deals
+    .filter(d => Array.isArray(d.messages) && d.messages.some(m => m.role === 'client'))
+    .sort((a, b) => {
+      const aLast = [...a.messages].reverse().find(m => m.role !== 'system');
+      const bLast = [...b.messages].reverse().find(m => m.role !== 'system');
+      return new Date(bLast?.date || b.date || 0).getTime() - new Date(aLast?.date || a.date || 0).getTime();
+    });
+
+  const hasUnreadAdmin = unreadClientMsgDeals.length > 0 || deals.some(d => d.source === 'vitrine' && d.status !== 'Ganho' && d.status !== 'Perdido' && !d.viewedByAdmin);
 
   const [isDealModalOpen, setIsDealModalOpen] = useState(false);
   const [trackingModal, setTrackingModal] = useState(null);
@@ -690,6 +719,77 @@ Tenha um dia incrível e cheio de alegrias!`);
   );
 
   const lowStockAlertsCount = items.filter(i => i.quantity <= 20).length;
+  const totalAdminBellCount = unreadClientMsgDeals.length + lowStockAlertsCount + (isAdmin ? pendingApprovals.length : 0);
+
+  const handleToggleAdminPush = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      alert('Seu navegador não suporta notificações do sistema. Você continuará vendo todos os avisos aqui na Central de Notificações.');
+      return;
+    }
+    if (adminPushEnabled) {
+      setAdminPushEnabled(false);
+      try { localStorage.setItem('geste_admin_push', 'false'); } catch {}
+      return;
+    }
+    try {
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (perm === 'granted') {
+        setAdminPushEnabled(true);
+        try { localStorage.setItem('geste_admin_push', 'true'); } catch {}
+        new Notification('Avisos ativados no GESTE Gestão!', {
+          body: 'Você será notificado sempre que um cliente enviar uma mensagem.',
+          icon: logo
+        });
+      } else {
+        alert('Permissão de notificações bloqueada nas configurações do navegador.');
+      }
+    } catch {}
+  };
+
+  const handleOpenClientChatFromNotif = (dealId) => {
+    setShowNotifications(false);
+    setAdminLiveMsgToast(null);
+    setInternalChat({ dealId, msg: '' });
+    updateDoc(doc(db, 'deals', dealId), { chatViewedByAdmin: true }).catch(console.error);
+  };
+
+  // Detecta novas mensagens de clientes em tempo real e notifica vendedor/admin
+  useEffect(() => {
+    if (!currentUser || unreadClientMsgDeals.length === 0) return;
+    unreadClientMsgDeals.forEach((deal) => {
+      const lastClientMsg = [...(deal.messages || [])].reverse().find(m => m.role === 'client');
+      if (!lastClientMsg) return;
+      const msgTime = new Date(lastClientMsg.date || 0).getTime();
+      const key = `client-msg-${deal.id}-${lastClientMsg.date}`;
+      if (msgTime > adminSessionStartRef.current && !pushedAdminMsgRef.current.has(key)) {
+        pushedAdminMsgRef.current.add(key);
+        setAdminLiveMsgToast({
+          dealId: deal.id,
+          client: lastClientMsg.sender || deal.client || 'Cliente',
+          text: lastClientMsg.text || 'Nova mensagem recebida'
+        });
+        if (adminPushEnabled && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            const n = new Notification(`Nova mensagem de ${lastClientMsg.sender || deal.client || 'Cliente'}`, {
+              body: lastClientMsg.text || 'Abra o GESTE Gestão para responder.',
+              icon: logo,
+              tag: key
+            });
+            n.onclick = () => {
+              window.focus();
+              handleOpenClientChatFromNotif(deal.id);
+            };
+          } catch {}
+        }
+      }
+    });
+  }, [deals, currentUser?.email, adminPushEnabled]);
+
+  useEffect(() => {
+    if (!adminLiveMsgToast) return;
+    const t = setTimeout(() => setAdminLiveMsgToast(null), 8000);
+    return () => clearTimeout(t);
+  }, [adminLiveMsgToast]);
 
   const totalItems = items.length;
   const totalQuantity = items.reduce((acc, curr) => acc + Number(curr.quantity), 0);
@@ -1720,13 +1820,16 @@ Tenha um dia incrível e cheio de alegrias!`);
       const dealRef = doc(db, 'deals', internalChat.dealId);
       const deal = deals.find(d => d.id === internalChat.dealId);
       const currentMessages = deal?.messages || [];
+      const nowIso = new Date().toISOString();
       await updateDoc(dealRef, {
         clientRead: false,
+        chatViewedByAdmin: true,
+        lastAdminMessageAt: nowIso,
         messages: [...currentMessages, {
           sender: currentUser.name,
           role: 'admin',
-          text: internalChat.msg,
-          date: new Date().toISOString()
+          text: internalChat.msg.trim(),
+          date: nowIso
         }]
       });
       setInternalChat(prev => ({ ...prev, msg: '' }));
@@ -2713,8 +2816,8 @@ Tenha um dia incrível e cheio de alegrias!`);
             aria-label="Alertas e notificações"
           >
             <IconBell size={20} />
-            {lowStockAlertsCount > 0 && (
-              <span className="mobile-bell-badge">{lowStockAlertsCount}</span>
+            {totalAdminBellCount > 0 && (
+              <span className="mobile-bell-badge">{totalAdminBellCount > 99 ? '99+' : totalAdminBellCount}</span>
             )}
           </button>
 
@@ -3052,8 +3155,8 @@ Tenha um dia incrível e cheio de alegrias!`);
             aria-label="Alertas e notificações"
           >
             <IconBell size={19} />
-            {lowStockAlertsCount > 0 && (
-              <span className="desktop-header-bell-badge">{lowStockAlertsCount}</span>
+            {totalAdminBellCount > 0 && (
+              <span className="desktop-header-bell-badge">{totalAdminBellCount > 99 ? '99+' : totalAdminBellCount}</span>
             )}
           </button>
 
@@ -3201,6 +3304,41 @@ Tenha um dia incrível e cheio de alegrias!`);
           >
             Ativar Plano Agora
           </button>
+        </div>
+      )}
+
+      {/* Alerta visível de Mensagens de Clientes aguardando resposta */}
+      {unreadClientMsgDeals.length > 0 && (
+        <div className="pending-approvals-banner" style={{ background: '#eff6ff', borderColor: '#93c5fd', color: '#1e3a8a' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+            <IconMessageCircle size={18} style={{ color: '#2563eb', flexShrink: 0 }} />
+            <span>
+              <strong>
+                {unreadClientMsgDeals.length === 1
+                  ? '1 cliente enviou mensagem aguardando resposta'
+                  : `${unreadClientMsgDeals.length} clientes enviaram mensagens aguardando resposta`}
+              </strong>
+              {' '}({unreadClientMsgDeals[0]?.client || 'Cliente'})
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ padding: '0.45rem 0.9rem', fontSize: '0.8rem', borderRadius: '9px' }}
+              onClick={() => handleOpenClientChatFromNotif(unreadClientMsgDeals[0].id)}
+            >
+              Responder Agora
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem', borderRadius: '9px', background: '#ffffff' }}
+              onClick={() => { setAdminNotifTab('mensagens'); setShowNotifications(true); }}
+            >
+              Ver Todas
+            </button>
+          </div>
         </div>
       )}
 
@@ -3740,8 +3878,8 @@ Tenha um dia incrível e cheio de alegrias!`);
               >
                 <IconBell size={19} />
                 <span>Alertas de Estoque</span>
-                {lowStockAlertsCount > 0 && (
-                  <span className="mobile-hub-count-pill">{lowStockAlertsCount}</span>
+                {totalAdminBellCount > 0 && (
+                  <span className="mobile-hub-count-pill">{totalAdminBellCount}</span>
                 )}
               </button>
 
@@ -6102,42 +6240,270 @@ Tenha um dia incrível e cheio de alegrias!`);
         </div>
       )}
 
-      {/* Notifications Dropdown / Modal */}
-      {showNotifications && (
-        <div className="modal-overlay" style={{ background: 'transparent' }} onClick={() => setShowNotifications(false)}>
-          <div 
-            className="modal-content glass-panel" 
-            style={{ position: 'absolute', top: '90px', right: '2rem', width: '380px', padding: '1.5rem', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }} 
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h3 style={{ margin: 0 }}>Notificações e Alertas</h3>
-              <button className="close-btn" style={{ fontSize: '1.2rem' }} onClick={() => setShowNotifications(false)}>×</button>
+      {/* Toast flutuante instantâneo quando um cliente envia mensagem */}
+      {adminLiveMsgToast && !internalChat && (
+        <div
+          style={{
+            position: 'fixed',
+            top: '16px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 'calc(100% - 24px)',
+            maxWidth: '480px',
+            background: '#0f172a',
+            color: '#ffffff',
+            borderRadius: '14px',
+            padding: '0.85rem 1rem',
+            boxShadow: '0 14px 36px rgba(15, 23, 42, 0.35)',
+            zIndex: 1490,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem'
+          }}
+        >
+          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(255,146,28,0.2)', color: '#FF921C', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <IconMessageCircle size={19} />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#FF921C' }}>
+              Nova mensagem de {adminLiveMsgToast.client}
             </div>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '400px', overflowY: 'auto', paddingRight: '0.5rem' }}>
-              {items.filter(i => i.quantity <= 20).sort((a, b) => a.quantity - b.quantity).map(item => (
-                <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem 1rem', borderRadius: '0.5rem', background: item.quantity <= 5 ? '#fee2e2' : '#fff7ed', borderLeft: `3px solid ${item.quantity <= 5 ? '#ef4444' : '#f59e0b'}` }}>
-                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: item.quantity <= 5 ? '#ef4444' : '#f59e0b', flexShrink: 0 }}></div>
-                  <div style={{ flex: 1 }}>
-                    <h4 style={{ margin: '0 0 0.1rem 0', color: item.quantity <= 5 ? '#991b1b' : '#9a3412', fontSize: '0.875rem', fontWeight: '600' }}>{item.name}</h4>
-                    <p style={{ margin: 0, fontSize: '0.78rem', color: item.quantity <= 5 ? '#b91c1c' : '#b45309' }}>
-                      {item.quantity <= 5 ? 'Crítico' : 'Baixo'} — <strong>{item.quantity} un.</strong> em estoque
-                    </p>
-                  </div>
-                  <span style={{ fontSize: '0.7rem', fontWeight: 'bold', color: item.quantity <= 5 ? '#ef4444' : '#f59e0b', background: item.quantity <= 5 ? '#fee2e2' : '#fef3c7', padding: '2px 6px', borderRadius: '4px' }}>{item.quantity <= 5 ? 'CRÍTICO' : 'BAIXO'}</span>
-                </div>
-              ))}
-              
-              {items.filter(i => i.quantity <= 20).length === 0 && (
-                <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>
-                  Nenhum alerta de estoque no momento.
-                </div>
-              )}
+            <div style={{ fontSize: '0.82rem', color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {adminLiveMsgToast.text}
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => handleOpenClientChatFromNotif(adminLiveMsgToast.dealId)}
+            style={{ background: '#FF921C', color: '#ffffff', border: 'none', borderRadius: '9px', padding: '0.45rem 0.8rem', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+          >
+            Responder
+          </button>
         </div>
       )}
+
+      {/* Central de Notificações em Tela Cheia (App e Site) — Mensagens, Estoque e Equipe */}
+      {showNotifications && (() => {
+        const stockAlerts = items.filter(i => i.quantity <= 20).sort((a, b) => a.quantity - b.quantity);
+        return (
+          <div
+            className="modal-overlay"
+            style={{ position: 'fixed', inset: 0, width: '100vw', height: '100dvh', background: '#f8fafc', zIndex: 1380, display: 'flex', flexDirection: 'column', padding: 0 }}
+          >
+            {/* Cabeçalho fixo */}
+            <div style={{ background: '#ffffff', borderBottom: '1px solid #e2e8f0', padding: '0.9rem 1rem', flexShrink: 0 }}>
+              <div style={{ maxWidth: '860px', width: '100%', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowNotifications(false)}
+                    aria-label="Voltar"
+                    style={{ width: '38px', height: '38px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#f8fafc', color: '#0f172a', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer', flexShrink: 0 }}
+                  >
+                    <IconArrowLeft size={20} />
+                  </button>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>Central de Notificações</h2>
+                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Mensagens de clientes, alertas de estoque e equipe</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleAdminPush}
+                  style={{
+                    border: 'none',
+                    borderRadius: '999px',
+                    padding: '0.42rem 0.85rem',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: adminPushEnabled ? '#dcfce7' : '#FF921C',
+                    color: adminPushEnabled ? '#166534' : '#ffffff',
+                    flexShrink: 0
+                  }}
+                >
+                  {adminPushEnabled ? 'Avisos Ativos' : 'Ativar Avisos'}
+                </button>
+              </div>
+
+              {/* Abas organizadas */}
+              <div style={{ maxWidth: '860px', width: '100%', margin: '0.85rem auto 0', display: 'flex', gap: '0.45rem', overflowX: 'auto', paddingBottom: '2px' }}>
+                {[
+                  { id: 'todas', label: 'Todas', count: totalAdminBellCount },
+                  { id: 'mensagens', label: 'Mensagens', count: unreadClientMsgDeals.length },
+                  { id: 'estoque', label: 'Estoque', count: stockAlerts.length },
+                  ...(isAdmin ? [{ id: 'equipe', label: 'Equipe', count: pendingApprovals.length }] : []),
+                ].map((t) => {
+                  const active = adminNotifTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setAdminNotifTab(t.id)}
+                      style={{
+                        flexShrink: 0,
+                        padding: '0.45rem 0.9rem',
+                        borderRadius: '999px',
+                        border: active ? 'none' : '1px solid #e2e8f0',
+                        background: active ? '#FF921C' : '#ffffff',
+                        color: active ? '#ffffff' : '#475569',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem'
+                      }}
+                    >
+                      <span>{t.label}</span>
+                      {t.count > 0 && (
+                        <span style={{ background: active ? 'rgba(255,255,255,0.28)' : '#ef4444', color: '#ffffff', fontSize: '0.68rem', padding: '1px 6px', borderRadius: '999px' }}>
+                          {t.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Conteúdo rolável */}
+            <div style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: '1rem 1rem 2rem' }}>
+              <div style={{ maxWidth: '860px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                {/* SEÇÃO MENSAGENS DE CLIENTES */}
+                {(adminNotifTab === 'todas' || adminNotifTab === 'mensagens') && (
+                  <>
+                    {clientChatDeals.length > 0 && (
+                      <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#64748b' }}>
+                        Mensagens de Clientes ({unreadClientMsgDeals.length} não {unreadClientMsgDeals.length === 1 ? 'lida' : 'lidas'})
+                      </div>
+                    )}
+                    {clientChatDeals.map((deal) => {
+                      const lastMsg = [...(deal.messages || [])].reverse().find(m => m.role !== 'system');
+                      const isUnread = unreadClientMsgDeals.some(u => u.id === deal.id);
+                      const formattedDate = lastMsg?.date
+                        ? new Date(lastMsg.date).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                        : '';
+                      return (
+                        <div
+                          key={`msg-${deal.id}`}
+                          style={{
+                            background: isUnread ? '#fffaf5' : '#ffffff',
+                            border: isUnread ? '1.5px solid rgba(255, 146, 28, 0.55)' : '1px solid #e2e8f0',
+                            borderRadius: '14px',
+                            padding: '1rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.5rem'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: isUnread ? '#FF921C' : '#eff6ff', color: isUnread ? '#ffffff' : '#1d4ed8', padding: '0.2rem 0.6rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700 }}>
+                              <IconMessageCircle size={13} /> {isUnread ? 'Nova Mensagem do Cliente' : 'Conversa em Atendimento'}
+                            </span>
+                            <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{formattedDate}</span>
+                          </div>
+                          <div style={{ fontWeight: 700, fontSize: '0.94rem', color: '#0f172a' }}>
+                            {deal.client || 'Cliente'} · Pedido #{deal.id.slice(-6)}
+                            {deal.salesperson && <span style={{ fontWeight: 500, fontSize: '0.8rem', color: '#64748b' }}> (Vendedor: {deal.salesperson})</span>}
+                          </div>
+                          {lastMsg?.text && (
+                            <div style={{ fontSize: '0.84rem', color: '#334155', background: '#f8fafc', border: '1px solid #f1f5f9', borderRadius: '10px', padding: '0.6rem 0.75rem', lineHeight: 1.4 }}>
+                              <strong>{lastMsg.role === 'client' ? 'Cliente' : 'Você'}:</strong> "{lastMsg.text}"
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ padding: '0.48rem 0.95rem', fontSize: '0.8rem', borderRadius: '9px' }}
+                              onClick={() => handleOpenClientChatFromNotif(deal.id)}
+                            >
+                              {isUnread ? 'Responder no Chat' : 'Abrir Conversa'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {adminNotifTab === 'mensagens' && clientChatDeals.length === 0 && (
+                      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '2rem 1rem', textAlign: 'center', color: '#64748b' }}>
+                        <IconMessageCircle size={28} style={{ color: '#cbd5e1', marginBottom: '0.5rem' }} />
+                        <div style={{ fontWeight: 700, color: '#334155' }}>Nenhuma mensagem de cliente ainda</div>
+                        <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>Quando um cliente enviar uma mensagem na loja, ela aparecerá aqui em destaque.</div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* SEÇÃO APROVAÇÕES DE EQUIPE (ADMIN) */}
+                {isAdmin && (adminNotifTab === 'todas' || adminNotifTab === 'equipe') && pendingApprovals.length > 0 && (
+                  <>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#64748b', marginTop: '0.25rem' }}>
+                      Aprovações de Equipe ({pendingApprovals.length})
+                    </div>
+                    <div style={{ background: '#fff7ed', border: '1px solid rgba(255, 146, 28, 0.4)', borderRadius: '14px', padding: '0.95rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#9a3412' }}>
+                          {pendingApprovals.length} {pendingApprovals.length === 1 ? 'cadastro aguardando' : 'cadastros aguardando'} aprovação
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: '#c2410c' }}>
+                          Revise e aprove os novos vendedores/colaboradores em Sistema.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '0.48rem 0.9rem', fontSize: '0.8rem', borderRadius: '9px' }}
+                        onClick={() => { setShowNotifications(false); setActiveTab('sistema'); }}
+                      >
+                        Revisar Equipe
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {isAdmin && adminNotifTab === 'equipe' && pendingApprovals.length === 0 && (
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '2rem 1rem', textAlign: 'center', color: '#64748b' }}>
+                    Nenhuma aprovação de equipe pendente.
+                  </div>
+                )}
+
+                {/* SEÇÃO ALERTAS DE ESTOQUE */}
+                {(adminNotifTab === 'todas' || adminNotifTab === 'estoque') && (
+                  <>
+                    {stockAlerts.length > 0 && (
+                      <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#64748b', marginTop: '0.25rem' }}>
+                        Alertas de Estoque ({stockAlerts.length})
+                      </div>
+                    )}
+                    {stockAlerts.map(item => (
+                      <div
+                        key={item.id}
+                        style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', padding: '0.9rem 1rem', borderRadius: '12px', background: '#ffffff', border: '1px solid #e2e8f0', borderLeft: `4px solid ${item.quantity <= 5 ? '#ef4444' : '#f59e0b'}` }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <h4 style={{ margin: '0 0 0.15rem 0', color: '#0f172a', fontSize: '0.92rem', fontWeight: 700 }}>{item.name}</h4>
+                          <p style={{ margin: 0, fontSize: '0.8rem', color: item.quantity <= 5 ? '#b91c1c' : '#b45309' }}>
+                            {item.quantity <= 5 ? 'Estoque Crítico' : 'Estoque Baixo'} — <strong>{item.quantity} un.</strong> restantes
+                          </p>
+                        </div>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: item.quantity <= 5 ? '#dc2626' : '#b45309', background: item.quantity <= 5 ? '#fee2e2' : '#fef3c7', padding: '0.25rem 0.6rem', borderRadius: '999px' }}>
+                          {item.quantity <= 5 ? 'CRÍTICO' : 'BAIXO'}
+                        </span>
+                      </div>
+                    ))}
+                    {stockAlerts.length === 0 && (adminNotifTab === 'estoque' || (adminNotifTab === 'todas' && clientChatDeals.length === 0 && pendingApprovals.length === 0)) && (
+                      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '2rem 1rem', textAlign: 'center', color: '#64748b' }}>
+                        Nenhuma notificação pendente no momento.
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* NF-e Detail Modal */}
       {selectedOrder && (
@@ -6805,87 +7171,128 @@ Tenha um dia incrível e cheio de alegrias!`);
         </div>
       )}
 
-      {/* Internal Chat Modal (Admin) */}
-      {internalChat && (
-        <div className="modal-overlay" style={{ zIndex: 1100 }}>
-          <div className="modal-content glass-panel" style={{ width: '400px', maxWidth: '90%', display: 'flex', flexDirection: 'column', height: '600px' }}>
-            <div className="modal-header">
-              <h2>Atendimento (Protocolo #{internalChat.dealId.slice(-6)})</h2>
-              <button className="close-btn" onClick={() => setInternalChat(null)}>×</button>
+      {/* Chat em Tela Cheia Opaca (Admin / Vendedor — App e Site) */}
+      {internalChat && (() => {
+        const deal = deals.find(d => d.id === internalChat.dealId);
+        const messages = deal?.messages || [];
+        return (
+          <div
+            className="modal-overlay"
+            style={{ position: 'fixed', inset: 0, width: '100vw', height: '100dvh', background: '#f1f5f9', zIndex: 1480, display: 'flex', flexDirection: 'column', padding: 0 }}
+          >
+            {/* Cabeçalho fixo */}
+            <div style={{ background: '#ffffff', borderBottom: '1px solid #e2e8f0', padding: '0.85rem 1rem', flexShrink: 0 }}>
+              <div style={{ maxWidth: '860px', width: '100%', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', minWidth: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => setInternalChat(null)}
+                    aria-label="Voltar"
+                    style={{ width: '38px', height: '38px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#f8fafc', color: '#0f172a', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer', flexShrink: 0 }}
+                  >
+                    <IconArrowLeft size={20} />
+                  </button>
+                  <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: 'linear-gradient(135deg, #FF921C, #ECA427)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '0.95rem', flexShrink: 0 }}>
+                    {(deal?.client || 'C').charAt(0).toUpperCase()}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: '0.98rem', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {deal?.client || 'Cliente'}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                      Protocolo #{internalChat.dealId.slice(-6)} · {deal?.shippingStatus || deal?.status || 'Atendimento'}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            
-            <div style={{ flex: 1, overflowY: 'auto', background: '#f5f5f5', padding: '1rem', borderRadius: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1rem' }}>
-              {(() => {
-                const deal = deals.find(d => d.id === internalChat.dealId);
-                const messages = deal?.messages || [];
-                if (messages.length === 0) return <div style={{ textAlign: 'center', color: '#999', marginTop: '2rem' }}>Nenhuma mensagem ainda.</div>;
-                
-                return messages.map((m, i) => {
-                  const isAdmin = m.role === 'admin';
-                  return (
-                    <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: isAdmin ? 'flex-end' : 'flex-start' }}>
-                      <div style={{ 
-                        background: isAdmin ? '#dcf8c6' : '#fff', 
-                        padding: '0.75rem', 
-                        borderRadius: '0.5rem', 
-                        maxWidth: '85%',
-                        boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
-                      }}>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 'bold', color: isAdmin ? '#00a650' : '#333', marginBottom: '0.25rem' }}>
-                          {m.sender} {isAdmin ? '(Vendedor)' : '(Cliente)'}
+
+            {/* Mensagens roláveis */}
+            <div style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: '1rem' }}>
+              <div style={{ maxWidth: '860px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {messages.length === 0 ? (
+                  <div style={{ textAlign: 'center', color: '#64748b', marginTop: '3rem', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '2rem 1rem' }}>
+                    <IconMessageCircle size={30} style={{ color: '#cbd5e1', marginBottom: '0.5rem' }} />
+                    <div style={{ fontWeight: 700, color: '#334155' }}>Nenhuma mensagem ainda</div>
+                    <div style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>Envie uma mensagem para o cliente abaixo — ele será notificado imediatamente!</div>
+                  </div>
+                ) : (
+                  messages.map((m, i) => {
+                    if (m.role === 'system') {
+                      return (
+                        <div key={i} style={{ textAlign: 'center', margin: '0.35rem auto', maxWidth: '90%' }}>
+                          <span style={{ display: 'inline-block', background: '#e2e8f0', color: '#475569', fontSize: '0.73rem', fontWeight: 600, padding: '0.3rem 0.75rem', borderRadius: '999px' }}>
+                            {m.text}
+                          </span>
                         </div>
-                        <div style={{ fontSize: '0.9rem', color: '#333', wordBreak: 'break-word' }}>
-                          {m.text}
-                        </div>
-                        <div style={{ fontSize: '0.65rem', color: '#999', textAlign: 'right', marginTop: '0.25rem' }}>
-                          {new Date(m.date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                      );
+                    }
+                    const isSeller = m.role === 'admin';
+                    return (
+                      <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: isSeller ? 'flex-end' : 'flex-start' }}>
+                        <div style={{
+                          background: isSeller ? '#FF921C' : '#ffffff',
+                          color: isSeller ? '#ffffff' : '#0f172a',
+                          padding: '0.75rem 0.95rem',
+                          borderRadius: isSeller ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                          maxWidth: '82%',
+                          border: isSeller ? 'none' : '1px solid #e2e8f0',
+                          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06)'
+                        }}>
+                          <div style={{ fontSize: '0.72rem', fontWeight: 700, opacity: isSeller ? 0.9 : 0.7, marginBottom: '0.2rem' }}>
+                            {isSeller ? `${m.sender || 'Você'} (Vendedor)` : `${m.sender || 'Cliente'} (Cliente)`}
+                          </div>
+                          <div style={{ fontSize: '0.92rem', lineHeight: 1.45, wordBreak: 'break-word' }}>
+                            {m.text}
+                          </div>
+                          {m.attachment && (
+                            <div style={{ marginTop: '0.5rem' }}>
+                              <img src={m.attachment} alt="Anexo" style={{ maxWidth: '100%', borderRadius: '8px', maxHeight: '220px', display: 'block' }} />
+                            </div>
+                          )}
+                          <div style={{ fontSize: '0.66rem', opacity: isSeller ? 0.85 : 0.55, textAlign: 'right', marginTop: '0.25rem' }}>
+                            {m.date ? new Date(m.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                });
-              })()}
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
-              {["Olá, como posso ajudar?", "Seu pedido está em separação.", "Produto em rota de entrega!", "Obrigado pela compra!"].map((msg, i) => (
-                <button 
-                  key={i} 
-                  type="button"
-                  onClick={() => setInternalChat({...internalChat, msg})}
-                  style={{ background: '#f0f0f0', border: '1px solid #ccc', borderRadius: '4px', padding: '0.4rem 0.8rem', fontSize: '0.8rem', cursor: 'pointer', whiteSpace: 'nowrap', color: '#333' }}
-                >
-                  {msg}
-                </button>
-              ))}
-            </div>
-
-            <form onSubmit={handleSendInternalMessage} style={{ display: 'flex', gap: '0.5rem' }}>
-                            <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
-                <input 
-                  type="text" 
-                  placeholder="Digite sua mensagem..." 
-                  value={internalChat.msg}
-                  onChange={e => setInternalChat({...internalChat, msg: e.target.value})}
-                  style={{ width: '100%', padding: '0.75rem 2.5rem 0.75rem 0.75rem', borderRadius: '2rem', border: '1px solid #ccc' }}
-                />
-                <label style={{ position: 'absolute', right: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#666' }}>
-                  <input type="file" style={{ display: 'none' }} onChange={(e) => {
-                    const file = e.target.files[0];
-                    if (file) {
-                      alert('Upload de documento em breve: ' + file.name);
-                    }
-                  }} />
-                  <span style={{ fontSize: '1.2rem' }}>📎</span>
-                </label>
+                    );
+                  })
+                )}
               </div>
-              <button type="submit" className="btn-primary" style={{ borderRadius: '2rem', padding: '0.75rem 1.5rem' }}>
-                Enviar
-              </button>
-            </form>
+            </div>
+
+            {/* Respostas rápidas + Campo de envio fixo */}
+            <div style={{ background: '#ffffff', borderTop: '1px solid #e2e8f0', padding: '0.7rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px))', flexShrink: 0 }}>
+              <div style={{ maxWidth: '860px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <div style={{ display: 'flex', gap: '0.45rem', overflowX: 'auto', paddingBottom: '2px' }}>
+                  {['Olá, como posso ajudar?', 'Seu pedido está em separação.', 'Produto em rota de entrega!', 'Obrigado pela compra!'].map((quickMsg, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setInternalChat({ ...internalChat, msg: quickMsg })}
+                      style={{ flexShrink: 0, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '999px', padding: '0.35rem 0.75rem', fontSize: '0.76rem', fontWeight: 600, color: '#475569', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    >
+                      {quickMsg}
+                    </button>
+                  ))}
+                </div>
+                <form onSubmit={handleSendInternalMessage} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <input
+                    type="text"
+                    placeholder="Responder para o cliente..."
+                    value={internalChat.msg}
+                    onChange={e => setInternalChat({ ...internalChat, msg: e.target.value })}
+                    style={{ flex: 1, padding: '0.72rem 1rem', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.94rem', outline: 'none' }}
+                  />
+                  <button type="submit" className="btn-primary" style={{ borderRadius: '12px', padding: '0.72rem 1.25rem', fontWeight: 700, flexShrink: 0 }}>
+                    Enviar
+                  </button>
+                </form>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Modal PIX direto na tela para Ativação / Upgrade de Pacote GESTE */}
       {planPixPayment && (
