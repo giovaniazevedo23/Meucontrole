@@ -21,7 +21,8 @@ service cloud.firestore {
 
     function isStaff() {
       return isSignedIn() &&
-        exists(/databases/$(database)/documents/users/$(userEmail()));
+        exists(/databases/$(database)/documents/users/$(userEmail())) &&
+        get(/databases/$(database)/documents/users/$(userEmail())).data.approved != false;
     }
 
     function staffCompanyCnpj() {

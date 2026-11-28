@@ -4,7 +4,7 @@ import logo from './assets/logo.jpg';
 import './App.css';
 
 import { collection, onSnapshot, doc, setDoc, deleteDoc, addDoc, getDocs, query, where, getDoc, updateDoc } from 'firebase/firestore';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from 'firebase/auth';
 import { db, auth } from './firebase';
 import emailjs from '@emailjs/browser';
 import { generateDanfeHtml } from './utils/danfeTemplate';
@@ -160,7 +160,10 @@ Tenha um dia incrível e cheio de alegrias!`);
 
   // Companies / Lojas States
   const [companies, setCompanies] = useState([]);
+  const [teamUsers, setTeamUsers] = useState([]);
   const [newCompany, setNewCompany] = useState({ name: '', cnpj: '' });
+  const isAdmin = currentUser?.role === 'Administrador';
+  const pendingApprovals = teamUsers.filter(u => u.approved === false);
   
   // Expenses State
   const [expenses, setExpenses] = useState([]);
@@ -199,7 +202,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   useEffect(() => {
-    if (!currentUser || !currentUser.companyCnpj) {
+    if (!currentUser || !currentUser.companyCnpj || currentUser.approved === false) {
       const unsubComp = onSnapshot(collection(db, 'companies'), (snap) => {
         setCompanies(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
       });
@@ -207,6 +210,10 @@ Tenha um dia incrível e cheio de alegrias!`);
     }
 
     const activeCnpj = currentUser.companyCnpj || currentUser.cnpj || '00.000.000/0001-00';
+    const teamQ = query(collection(db, 'users'), where('companyCnpj', '==', activeCnpj));
+    const unsubTeam = onSnapshot(teamQ, (snap) => {
+      setTeamUsers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
     const itemsQ = query(collection(db, 'items'), where('companyCnpj', '==', activeCnpj));
     const unsubItems = onSnapshot(itemsQ, async (snap) => {
       const allItems = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -273,6 +280,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     });
 
     return () => { 
+      unsubTeam();
       unsubItems(); 
       unsubDeals(); 
       unsubMov(); 
@@ -429,6 +437,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   const handleDeleteExpense = async (id) => {
+    if (!isAdmin) return alert('Permissão negada: apenas Administradores podem excluir despesas financeiras.');
     if (!window.confirm('Remover esta despesa?')) return;
     try {
       await deleteDoc(doc(db, 'expenses', id));
@@ -438,11 +447,52 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   const handleToggleExpenseStatus = async (expense) => {
+    if (!isAdmin && expense.status === 'Pago') {
+      return alert('Permissão negada: apenas Administradores podem reverter despesas já pagas.');
+    }
     const newStatus = expense.status === 'Pago' ? 'Pendente' : 'Pago';
     try {
       await updateDoc(doc(db, 'expenses', expense.id), { status: newStatus });
     } catch(err) {
       console.error(err);
+    }
+  };
+
+  // Gestão de Equipe (exclusivo Administrador)
+  const handleApproveMember = async (memberEmail, approve) => {
+    if (!isAdmin) return alert('Apenas Administradores podem aprovar ou revogar acessos.');
+    try {
+      await updateDoc(doc(db, 'users', memberEmail), {
+        approved: approve,
+        approvedBy: currentUser.email,
+        approvedAt: new Date().toISOString()
+      });
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao atualizar status do usuário.');
+    }
+  };
+
+  const handleChangeMemberRole = async (memberEmail, newRole) => {
+    if (!isAdmin) return alert('Apenas Administradores podem alterar cargos.');
+    if (memberEmail === currentUser.email) return alert('Você não pode alterar o seu próprio cargo aqui.');
+    try {
+      await updateDoc(doc(db, 'users', memberEmail), { role: newRole });
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao alterar cargo.');
+    }
+  };
+
+  const handleRemoveMember = async (memberEmail) => {
+    if (!isAdmin) return alert('Apenas Administradores podem remover membros.');
+    if (memberEmail === currentUser.email) return alert('Você não pode remover sua própria conta.');
+    if (!window.confirm(`Remover o acesso de ${memberEmail} desta empresa?`)) return;
+    try {
+      await deleteDoc(doc(db, 'users', memberEmail));
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao remover usuário.');
     }
   };
 
@@ -562,6 +612,8 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   const handleDelete = async (id) => {
+    if (!isAdmin) return alert('Permissão negada: apenas Administradores podem excluir produtos do estoque.');
+    if (!window.confirm('Deseja realmente excluir este produto do estoque?')) return;
     await deleteDoc(doc(db, 'items', id));
 
   };
@@ -940,7 +992,13 @@ Tenha um dia incrível e cheio de alegrias!`);
       if (loginData.name && loginData.company && loginData.companyCnpj && cleanEmail) {
         setIsLoggingIn(true);
         try {
-            await createUserWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+            const cred = await createUserWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+            try {
+              auth.languageCode = 'pt-BR';
+              await sendEmailVerification(cred.user);
+            } catch (vErr) {
+              console.warn('Falha ao disparar verificação de e-mail:', vErr);
+            }
           } catch(err) {
             if (err.code === 'auth/email-already-in-use') {
                setAuthFeedback({ type: 'error', title: 'E-mail já cadastrado', text: 'Este e-mail já está em uso. Volte para "Entrar" ou use "Esqueci minha senha".' });
@@ -968,6 +1026,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             return;
           }
 
+        const isNewCompany = loginData.companySelect === 'NEW';
         const userDoc = {
             name: loginData.name.trim(),
             email: cleanEmail,
@@ -975,7 +1034,8 @@ Tenha um dia incrível e cheio de alegrias!`);
             company: loginData.company.trim(),
             companyEmail: (loginData.companyEmail || cleanEmail).trim().toLowerCase(),
             companyCnpj: loginData.companyCnpj.trim(),
-            role: loginData.role,
+            role: isNewCompany ? 'Administrador' : loginData.role,
+            approved: isNewCompany ? true : false,
             phone: loginData.phone || '',
             createdAt: new Date().toISOString()
           };
@@ -1232,6 +1292,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   const exportToExcel = () => {
+    if (!isAdmin) return alert('Permissão negada: apenas Administradores podem exportar a base completa de clientes e vendas.');
     const data = deals.filter(d => d.archived);
     if (data.length === 0) {
       alert("Nenhum negócio (Ganho ou Perdido) disponível para exportação..");
@@ -1695,6 +1756,89 @@ Tenha um dia incrível e cheio de alegrias!`);
     );
   }
 
+  // Tela de bloqueio multi-tenant para novos membros aguardando aprovação do Administrador
+  if (currentUser && currentUser.approved === false) {
+    const insideAppPending = isRunningInAndroidApp();
+    return (
+      <div className={`login-page-shell ${insideAppPending ? 'is-android-app' : ''}`}>
+        <div className="responsive-admin-login-wrapper">
+          <div className="responsive-admin-login-form-container">
+            <div className="responsive-admin-login-inner" style={{ textAlign: 'center' }}>
+              <img src={logo} alt="Logo GESTE" className="login-brand-logo" style={{ margin: '0 auto 1.25rem' }} />
+              <div style={{ display: 'inline-block', padding: '0.3rem 0.85rem', borderRadius: '999px', background: '#fff7ed', color: '#c2410c', fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.85rem' }}>
+                Aguardando Aprovação
+              </div>
+              <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#111827', margin: '0 0 0.65rem' }}>
+                Solicitação enviada!
+              </h2>
+              <p style={{ color: '#64748b', fontSize: '0.92rem', lineHeight: 1.55, margin: '0 0 1.5rem' }}>
+                Por segurança multiempresa, o <strong>Administrador</strong> de <strong>{currentUser.company}</strong> precisa aprovar seu acesso antes de liberar os dados de estoque e vendas.
+              </p>
+
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1rem', textAlign: 'left', fontSize: '0.84rem', color: '#475569', marginBottom: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <div><strong>Usuário:</strong> {currentUser.name}</div>
+                <div><strong>E-mail:</strong> {currentUser.email}</div>
+                <div><strong>Cargo solicitado:</strong> {currentUser.role || 'Vendedor'}</div>
+                <div><strong>Empresa:</strong> {currentUser.company} ({currentUser.companyCnpj})</div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <button
+                  type="button"
+                  className="btn-primary login-submit-btn"
+                  onClick={async () => {
+                    try {
+                      const snap = await getDoc(doc(db, 'users', currentUser.email));
+                      if (snap.exists() && snap.data().approved !== false) {
+                        setCurrentUser({ ...snap.data(), email: currentUser.email });
+                      } else {
+                        alert('Sua solicitação ainda está aguardando aprovação do Administrador.');
+                      }
+                    } catch (e) {
+                      alert('Não foi possível verificar agora. Tente novamente.');
+                    }
+                  }}
+                >
+                  Verificar se já fui aprovado
+                </button>
+                {auth.currentUser && !auth.currentUser.emailVerified && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%', justifyContent: 'center', borderRadius: '12px', padding: '0.8rem' }}
+                    onClick={async () => {
+                      try {
+                        auth.languageCode = 'pt-BR';
+                        await sendEmailVerification(auth.currentUser);
+                        alert('E-mail de confirmação reenviado! Confira sua caixa de entrada e spam.');
+                      } catch {
+                        alert('Aguarde alguns instantes antes de reenviar.');
+                      }
+                    }}
+                  >
+                    Reenviar e-mail de confirmação
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-danger"
+                  style={{ width: '100%', justifyContent: 'center', borderRadius: '12px', padding: '0.8rem' }}
+                  onClick={async () => {
+                    try { await signOut(auth); } catch {}
+                    localStorage.removeItem('controle_user');
+                    setCurrentUser(null);
+                  }}
+                >
+                  Sair
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const navTabs = [
     { id: 'produtos', title: 'Produtos', subtitle: 'Catálogo de produtos', Icon: IconPackage },
     { id: 'estoque', title: 'Estoque Atual', subtitle: 'Visão geral', Icon: IconLayoutGrid },
@@ -2039,6 +2183,38 @@ Tenha um dia incrível e cheio de alegrias!`);
           </span>
         </div>
       </div>
+      )}
+
+      {/* Aviso de Aprovações Pendentes (exclusivo Administrador) */}
+      {isAdmin && pendingApprovals.length > 0 && (
+        <div
+          style={{
+            margin: '0 0.85rem',
+            background: '#fff7ed',
+            border: '1px solid rgba(255, 146, 28, 0.4)',
+            borderRadius: '14px',
+            padding: '0.85rem 1rem',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            fontSize: '0.86rem',
+            color: '#9a3412',
+          }}
+        >
+          <span>
+            <strong>{pendingApprovals.length} {pendingApprovals.length === 1 ? 'novo cadastro aguardando' : 'novos cadastros aguardando'} aprovação</strong> para acessar {currentUser.company}.
+          </span>
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ padding: '0.45rem 0.9rem', fontSize: '0.8rem', borderRadius: '10px' }}
+            onClick={() => setActiveTab('sistema')}
+          >
+            Revisar Equipe
+          </button>
+        </div>
       )}
 
       {/* Main Content */}
@@ -2439,9 +2615,11 @@ Tenha um dia incrível e cheio de alegrias!`);
                           Retirar Oferta
                         </button>
                       )}
-                      <button className="btn-danger" onClick={() => handleDelete(item.id)}>
-                        Excluir
-                      </button>
+                      {isAdmin && (
+                        <button className="btn-danger" onClick={() => handleDelete(item.id)}>
+                          Excluir
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -2546,13 +2724,15 @@ Tenha um dia incrível e cheio de alegrias!`);
                         Tirar Oferta
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="mobile-card-danger-btn"
-                      onClick={() => handleDelete(item.id)}
-                    >
-                      Excluir
-                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className="mobile-card-danger-btn"
+                        onClick={() => handleDelete(item.id)}
+                      >
+                        Excluir
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2958,7 +3138,9 @@ Tenha um dia incrível e cheio de alegrias!`);
                         ) : (
                           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                             <span style={{ fontSize: '0.75rem', background: '#e2e8f0', padding: '0.2rem 0.5rem', borderRadius: '4px' }}>Fixo: Do mês atual</span>
-                            <span style={{ fontSize: '0.8rem', cursor: 'pointer', color: 'var(--primary-color)' }} onClick={() => setIsEditingGoal(true)}>Editar</span>
+                            {isAdmin && (
+                              <span style={{ fontSize: '0.8rem', cursor: 'pointer', color: 'var(--primary-color)' }} onClick={() => setIsEditingGoal(true)}>Editar</span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -3520,6 +3702,111 @@ Tenha um dia incrível e cheio de alegrias!`);
   )}
 
         {activeTab === 'sistema' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            {/* Painel de Equipe, Cargos (RBAC) e Aprovações — exclusivo Administrador */}
+            {isAdmin && (
+              <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
+                  <div>
+                    <h3 style={{ margin: 0, color: 'var(--text-primary)' }}>Equipe, Cargos e Aprovações</h3>
+                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                      Controle quem pode acessar os dados da empresa <strong>{currentUser.company}</strong> e defina permissões (Administrador vs. Vendedor).
+                    </p>
+                  </div>
+                  {pendingApprovals.length > 0 && (
+                    <span style={{ background: '#fee2e2', color: '#991b1b', padding: '0.25rem 0.7rem', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 700 }}>
+                      {pendingApprovals.length} pendente(s)
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {teamUsers.map(member => {
+                    const isSelf = (member.email || member.id).toLowerCase() === (currentUser.email || '').toLowerCase();
+                    const isPending = member.approved === false;
+                    return (
+                      <div
+                        key={member.id}
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.75rem',
+                          padding: '0.9rem 1rem',
+                          borderRadius: '12px',
+                          background: isPending ? '#fff7ed' : '#f8fafc',
+                          border: `1px solid ${isPending ? 'rgba(255,146,28,0.4)' : '#e2e8f0'}`,
+                        }}
+                      >
+                        <div style={{ minWidth: '180px', flex: 1 }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#111827', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                            <span>{member.name}</span>
+                            {isSelf && <span style={{ fontSize: '0.7rem', background: '#e0f2fe', color: '#0369a1', padding: '0.1rem 0.45rem', borderRadius: '999px' }}>Você</span>}
+                            {isPending ? (
+                              <span style={{ fontSize: '0.7rem', background: '#ffedd5', color: '#c2410c', padding: '0.1rem 0.5rem', borderRadius: '999px', fontWeight: 700 }}>Aguardando Aprovação</span>
+                            ) : (
+                              <span style={{ fontSize: '0.7rem', background: '#dcfce7', color: '#166534', padding: '0.1rem 0.5rem', borderRadius: '999px', fontWeight: 700 }}>Ativo</span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>
+                            {member.email} {member.phone ? `• ${member.phone}` : ''}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          {!isSelf && (
+                            <select
+                              value={member.role || 'Vendedor'}
+                              onChange={e => handleChangeMemberRole(member.id, e.target.value)}
+                              style={{ padding: '0.4rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.8rem', fontWeight: 600 }}
+                            >
+                              <option value="Vendedor">Vendedor</option>
+                              <option value="Administrador">Administrador</option>
+                            </select>
+                          )}
+                          {isPending ? (
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ padding: '0.42rem 0.85rem', fontSize: '0.8rem', borderRadius: '8px' }}
+                              onClick={() => handleApproveMember(member.id, true)}
+                            >
+                              Aprovar
+                            </button>
+                          ) : (
+                            !isSelf && (
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                style={{ padding: '0.42rem 0.75rem', fontSize: '0.78rem', borderRadius: '8px' }}
+                                onClick={() => handleApproveMember(member.id, false)}
+                              >
+                                Suspender
+                              </button>
+                            )
+                          )}
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              className="btn-danger"
+                              style={{ padding: '0.42rem 0.75rem', fontSize: '0.78rem', borderRadius: '8px' }}
+                              onClick={() => handleRemoveMember(member.id)}
+                            >
+                              Remover
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {teamUsers.length === 0 && (
+                    <div style={{ fontSize: '0.85rem', color: '#64748b' }}>Nenhum outro membro cadastrado nesta empresa.</div>
+                  )}
+                </div>
+              </div>
+            )}
+
           <div className="glass-panel" style={{ padding: '2rem', borderRadius: '1rem', minHeight: '600px' }}>
             <div style={{ marginBottom: '2rem', textAlign: 'center' }}>
               <div style={{ display: 'inline-block', position: 'relative', width: '100%', maxWidth: '600px' }}>
@@ -3642,6 +3929,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 });
               })()}
             </div>
+          </div>
           </div>
         )}
 
