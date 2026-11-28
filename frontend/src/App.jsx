@@ -1204,7 +1204,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         try {
           // 1) Validação real de domínio/MX do e-mail antes de enviar o código
           try {
-            const domRes = await fetch('https://cprodutos-controle.onrender.com/api/auth/check-email-domain', {
+            const domRes = await fetch('https://geste.onrender.com/api/auth/check-email-domain', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ email: cleanEmail }),
