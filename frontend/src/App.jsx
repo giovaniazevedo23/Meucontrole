@@ -6904,8 +6904,8 @@ Tenha um dia incrível e cheio de alegrias!`);
               <strong style={{ color: '#0f172a' }}>R$ {planPixPayment.total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>{' '}
               ({planPixPayment.billingMode === 'monthly' ? 'Plano Mensal' : 'Licença Completa'}).
             </p>
-            <div style={{ background: '#ffffff', padding: '0.85rem', borderRadius: '14px', border: '1px solid #e2e8f0', display: 'inline-block', marginBottom: '1rem' }}>
-              <img src={`data:image/png;base64,${planPixPayment.qrCodeBase64}`} alt="QR Code PIX" style={{ width: '210px', height: '210px', display: 'block' }} />
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', background: '#ffffff', padding: '0.9rem', borderRadius: '16px', border: '1px solid #e2e8f0', margin: '0 auto 1rem', width: 'fit-content', boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)' }}>
+              <img src={`data:image/png;base64,${planPixPayment.qrCodeBase64}`} alt="QR Code PIX" style={{ width: '216px', height: '216px', display: 'block' }} />
             </div>
             <div style={{ textAlign: 'left', marginBottom: '1rem' }}>
               <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#64748b', marginBottom: '0.35rem' }}>PIX Copia e Cola:</div>
