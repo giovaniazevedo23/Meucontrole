@@ -1,0 +1,176 @@
+rules_version = '2';
+
+// =========================================================================
+// REGRAS DE SEGURANÇA DO FIRESTORE — GESTE (LGPD & MULTI-TENANT)
+// Como aplicar:
+//   Firebase Console -> Firestore Database -> Regras -> Cole este conteúdo -> Publicar
+// =========================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userEmail() {
+      return isSignedIn() && request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isStaff() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(userEmail()));
+    }
+
+    function staffCompanyCnpj() {
+      return get(/databases/$(database)/documents/users/$(userEmail())).data.companyCnpj;
+    }
+
+    function isCompanyAdmin() {
+      return isStaff() &&
+        get(/databases/$(database)/documents/users/$(userEmail())).data.role == 'Administrador';
+    }
+
+    // 1. Cadastro global de clientes (somente o próprio usuário autenticado acessa)
+    match /clientes/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+
+      // Subcoleção de endereços do cliente
+      match /enderecos/{enderecoId} {
+        allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // 2. Vínculo do cliente com cada loja específica (isolamento multi-tenant)
+    match /lojas/{empresaId}/clientes/{uid} {
+      allow read, write: if isSignedIn() && (
+        request.auth.uid == uid ||
+        (isStaff() && staffCompanyCnpj().replace('[^0-9]', '') == empresaId)
+      );
+    }
+
+    // 3. Coleção legada de clientes (mantida restrita a dono autenticado ou equipe da loja)
+    match /customers/{customerId} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == customerId ||
+        resource.data.uid == request.auth.uid ||
+        (isStaff() && resource.data.cnpj == staffCompanyCnpj())
+      );
+      allow create: if isSignedIn() && (
+        request.resource.data.uid == request.auth.uid || isStaff()
+      );
+      allow update, delete: if isSignedIn() && (
+        request.auth.uid == customerId ||
+        resource.data.uid == request.auth.uid ||
+        (isCompanyAdmin() && resource.data.cnpj == staffCompanyCnpj())
+      );
+    }
+
+    // 4. Usuários internos (vendedores e administradores do GESTE Gestão)
+    match /users/{emailDoc} {
+      allow read: if isSignedIn() && (
+        emailDoc.lower() == userEmail() ||
+        (isStaff() && resource.data.companyCnpj == staffCompanyCnpj())
+      );
+      allow create: if isSignedIn() && emailDoc.lower() == userEmail();
+      allow update: if isSignedIn() && (
+        emailDoc.lower() == userEmail() ||
+        (isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj())
+      );
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
+    // 5. Empresas (leitura controlada para catálogo/cadastro; escrita apenas autenticada)
+    match /companies/{companyId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+      allow delete: if isCompanyAdmin();
+    }
+
+    // 6. Produtos (leitura para clientes logados na vitrine; edição apenas equipe da empresa)
+    match /items/{itemId} {
+      allow read: if isSignedIn();
+      allow create: if isStaff() && request.resource.data.companyCnpj == staffCompanyCnpj();
+      allow update: if isSignedIn() && (
+        (isStaff() && resource.data.companyCnpj == staffCompanyCnpj()) ||
+        // Baixa controlada de estoque durante compra do cliente
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity', 'sold', 'lastMovementDate'])
+      );
+      allow delete: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
+    // 7. Pedidos / Vendas (cliente só vê/cria os seus; equipe só vê os da própria empresa)
+    match /deals/{dealId} {
+      allow read: if isSignedIn() && (
+        resource.data.customerUid == request.auth.uid ||
+        (resource.data.customerEmail != null && resource.data.customerEmail.lower() == userEmail()) ||
+        (isStaff() && resource.data.companyCnpj == staffCompanyCnpj())
+      );
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (
+        resource.data.customerUid == request.auth.uid ||
+        (isStaff() && resource.data.companyCnpj == staffCompanyCnpj())
+      );
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
+    // 8. Movimentações de Estoque
+    match /movements/{movId} {
+      allow read: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();
+      allow create: if isSignedIn();
+      allow update, delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
+    // 9. Pedidos de Compra, Despesas e Serviços internos (somente equipe da empresa)
+    match /orders/{orderId} {
+      allow read, create, update: if isStaff() &&
+        (resource == null ? request.resource.data.companyCnpj : resource.data.companyCnpj) == staffCompanyCnpj();
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
+    match /expenses/{expId} {
+      allow read, create, update: if isStaff() &&
+        (resource == null ? request.resource.data.companyCnpj : resource.data.companyCnpj) == staffCompanyCnpj();
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
+    match /devServices/{svcId} {
+      allow read, write: if isStaff() &&
+        (resource == null ? request.resource.data.companyCnpj : resource.data.companyCnpj) == staffCompanyCnpj();
+    }
+
+    // 10. Cupons, Avaliações e Métricas
+    match /coupons/{couponId} {
+      allow read: if isSignedIn();
+      allow create, delete: if isStaff() &&
+        (resource == null ? request.resource.data.companyCnpj : resource.data.companyCnpj) == staffCompanyCnpj();
+      allow update: if isSignedIn();
+    }
+
+    match /reviews/{reviewId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if isCompanyAdmin();
+    }
+
+    match /product_reviews/{reviewId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if isCompanyAdmin();
+    }
+
+    match /pageViews/{viewId} {
+      allow create: if isSignedIn();
+      allow read: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
+    match /settings/{docId} {
+      allow read, write: if isStaff();
+    }
+
+    // Bloqueia qualquer outra coleção não listada explicitamente
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -32,6 +32,17 @@ import {
   IconSmartphone,
 } from './components/Icons';
 import AppInstallBanner, { isRunningInAndroidApp } from './components/AppInstallBanner';
+const maskCpfDisplay = (value) => {
+  if (!value) return 'Não informado';
+  const str = String(value);
+  if (str.includes('***')) return str;
+  const digits = str.replace(/\D/g, '');
+  if (digits.length === 11) {
+    return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
+  }
+  return str;
+};
+
 const getStatusDetails = (qty) => { const quantity = Number(qty);
   if (quantity <= 5) return { text: 'Estoque Crítico', className: 'status-critical' };
   if (quantity <= 20) return { text: 'Estoque Baixo', className: 'status-low-stock' };
@@ -3680,7 +3691,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Dados do Cliente</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   <div><strong>Nome:</strong> {enriched.client || (matchingCustomer && matchingCustomer.name) || 'Não informado'}</div>
-                  <div><strong>CPF/CNPJ:</strong> {enriched.cpf || enriched.customerCpf || 'Não informado'}</div>
+                  <div><strong>CPF/CNPJ:</strong> {maskCpfDisplay(enriched.cpfMasked || enriched.cpf || enriched.customerCpf)}</div>
                   <div><strong>E-mail:</strong> {enriched.email}</div>
                   <div><strong>Telefone:</strong> {enriched.phone}</div>
                   <div><strong>Nascimento:</strong> {enriched.birthday ? new Date(enriched.birthday + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não informado'}</div>
