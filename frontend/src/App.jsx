@@ -230,6 +230,57 @@ function App() {
     }
   }, []);
 
+  // Polling automático do PIX Mercado Pago para liberação instantânea de planos/upgrade no Gestão
+  useEffect(() => {
+    if (!planPixPayment || !planPixPayment.id || !currentUser) return;
+    const intervalId = setInterval(async () => {
+      try {
+        const res = await fetch(`https://geste.onrender.com/mp-api/v1/payments/${planPixPayment.id}`);
+        const data = await res.json().catch(() => ({}));
+        if (data.status === 'approved') {
+          clearInterval(intervalId);
+          const compId = (currentUser.companyCnpj || currentUser.cnpj || '').replace(/\D/g, '');
+          const nowIso = new Date().toISOString();
+          const targetPlanId = planPixPayment.targetPlan.id;
+          if (compId) {
+            await setDoc(doc(db, 'companies', compId), {
+              plan: targetPlanId,
+              planStatus: 'active',
+              planBillingMode: planPixPayment.billingMode || 'monthly',
+              planPaidAt: nowIso,
+              planPaymentId: String(planPixPayment.id),
+              planUpdatedAt: nowIso
+            }, { merge: true });
+          }
+          const cleanEmail = (currentUser.email || '').trim().toLowerCase();
+          if (cleanEmail) {
+            await setDoc(doc(db, 'users', cleanEmail), { plan: targetPlanId, planStatus: 'active' }, { merge: true });
+          }
+          const nextUser = { ...currentUser, plan: targetPlanId, planStatus: 'active' };
+          setCurrentUser(nextUser);
+          try { localStorage.setItem('controle_user', JSON.stringify(nextUser)); } catch {}
+          const unlockedName = planPixPayment.targetPlan.name;
+          setPlanPixPayment(null);
+          setActiveTab('planos');
+          setPlanPaymentFeedback({
+            type: 'success',
+            text: `Pagamento PIX confirmado! O pacote ${unlockedName} foi ativado e todos os módulos já estão liberados.`
+          });
+        } else if (data.status === 'cancelled' || data.status === 'rejected') {
+          clearInterval(intervalId);
+          setPlanPixPayment(null);
+          setPlanPaymentFeedback({
+            type: 'error',
+            text: 'Pagamento PIX cancelado ou expirado. Gere um novo QR Code quando desejar.'
+          });
+        }
+      } catch (err) {
+        console.warn('Polling PIX plano:', err);
+      }
+    }, 5000);
+    return () => clearInterval(intervalId);
+  }, [planPixPayment, currentUser?.email]);
+
   // Confirmação automática após retorno do pagamento do plano (?plan_return=1&order_nsu=...)
   useEffect(() => {
     if (!currentUser) return;
@@ -554,6 +605,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [planBillingView, setPlanBillingView] = useState('license'); // 'license' | 'monthly'
   const [isUpdatingPlan, setIsUpdatingPlan] = useState(false);
   const [isPayingPlan, setIsPayingPlan] = useState(false);
+  const [planPixPayment, setPlanPixPayment] = useState(null);
   const [planPaymentFeedback, setPlanPaymentFeedback] = useState(null);
   const [tempProfile, setTempProfile] = useState({ name: '', role: '', company: '', companyCnpj: '' });
 
@@ -2443,60 +2495,67 @@ Tenha um dia incrível e cheio de alegrias!`);
     return GESTE_PLANS.find(p => p.id === reqId) || GESTE_PLANS[GESTE_PLANS.length - 1];
   };
 
-  // Pagamento online real do plano com liberação automática no retorno
+  // Pagamento online PIX direto na tela (Mercado Pago) com ativação automática do pacote
   const handlePayAndActivatePlan = async (targetPlan, billingMode = planBillingView) => {
     setIsPayingPlan(true);
     setPlanPaymentFeedback(null);
     try {
       const amount = billingMode === 'monthly' ? targetPlan.monthlyPrice : targetPlan.licensePrice;
-      const modeLabel = billingMode === 'monthly' ? 'Assinatura Mensal' : 'Licença Completa';
-      const orderNsu = `GESTE-PLAN-${targetPlan.id.toUpperCase()}-${Date.now()}`;
-      const returnUrl = `${window.location.origin}/?plan_return=1&order_nsu=${encodeURIComponent(orderNsu)}&target_plan=${encodeURIComponent(targetPlan.id)}&billing=${encodeURIComponent(billingMode)}`;
+      const modeLabel = billingMode === 'monthly' ? 'Plano Mensal' : 'Licença Completa';
+      const fullName = (currentUser.name || 'Cliente GESTE').trim();
+      const parts = fullName.split(/\s+/);
+      const firstName = parts[0] || 'Cliente';
+      const lastName = parts.slice(1).join(' ') || 'GESTE';
 
-      const res = await fetch('https://geste.onrender.com/api/infinitepay/create-link', {
+      const res = await fetch('https://geste.onrender.com/mp-api/v1/payments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': `PLAN-${targetPlan.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        },
         body: JSON.stringify({
-          orderNsu,
-          totalAmount: amount,
-          useNetSingleItem: true,
-          description: `${targetPlan.name} (${modeLabel}) - ${currentUser.company || 'Empresa'}`,
-          customRedirectUrl: returnUrl,
-          customer: {
-            name: currentUser.name || '',
-            email: currentUser.email || '',
-            phone: currentUser.phone || '',
+          transaction_amount: Number(amount.toFixed(2)),
+          description: `${targetPlan.name} (${modeLabel}) - ${currentUser.company || 'GESTE'}`,
+          payment_method_id: 'pix',
+          payer: {
+            email: currentUser.email || 'cliente@geste.com.br',
+            first_name: firstName,
+            last_name: lastName,
           }
         })
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.checkoutUrl) {
+
+      const rawText = await res.text();
+      let data = {};
+      try { data = JSON.parse(rawText); } catch {}
+
+      if (res.ok && data.status === 'pending' && data.point_of_interaction?.transaction_data) {
+        const transData = data.point_of_interaction.transaction_data;
+        setPlanPixPayment({
+          id: data.id,
+          qrCode: transData.qr_code,
+          qrCodeBase64: transData.qr_code_base64,
+          total: amount,
+          targetPlan,
+          billingMode,
+        });
+      } else if (res.status === 503) {
         setPlanPaymentFeedback({
           type: 'error',
-          text: data.error || 'Não foi possível abrir o checkout agora. Você também pode solicitar ativação pelo WhatsApp.'
+          text: 'Configure a variável MP_ACCESS_TOKEN nas variáveis de ambiente do serviço GESTE no Render para gerar o PIX.'
         });
-        setIsPayingPlan(false);
-        return;
+      } else {
+        const cause = Array.isArray(data.cause) && data.cause[0]?.description ? ` (${data.cause[0].description})` : '';
+        setPlanPaymentFeedback({
+          type: 'error',
+          text: `Não foi possível gerar o PIX agora: ${data.message || `HTTP ${res.status}`}${cause}`
+        });
       }
-
-      try {
-        localStorage.setItem('geste_pending_plan_upgrade', JSON.stringify({
-          orderNsu: data.orderNsu || orderNsu,
-          slug: data.slug || '',
-          targetPlanId: targetPlan.id,
-          billingMode,
-          companyCnpj: currentUser.companyCnpj || currentUser.cnpj || '',
-          companyName: currentUser.company || '',
-          createdAt: Date.now()
-        }));
-      } catch {}
-
-      window.location.href = data.checkoutUrl;
     } catch (err) {
-      console.error('Erro ao gerar checkout do plano:', err);
+      console.error('Erro ao gerar PIX do plano:', err);
       setPlanPaymentFeedback({
         type: 'error',
-        text: 'Erro de conexão ao gerar o pagamento. Tente novamente em instantes.'
+        text: 'Erro de conexão ao gerar o PIX. Tente novamente em instantes.'
       });
     } finally {
       setIsPayingPlan(false);
@@ -6823,6 +6882,56 @@ Tenha um dia incrível e cheio de alegrias!`);
                 Enviar
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal PIX direto na tela para Ativação / Upgrade de Pacote GESTE */}
+      {planPixPayment && (
+        <div
+          className="modal-overlay"
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.62)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', zIndex: 1400 }}
+        >
+          <div className="modal-content glass-panel" style={{ maxWidth: '420px', width: '100%', textAlign: 'center', background: '#ffffff', borderRadius: '18px', padding: '1.5rem' }}>
+            <div className="modal-header" style={{ marginBottom: '0.5rem' }}>
+              <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>
+                Ativar {planPixPayment.targetPlan.name} via PIX
+              </h2>
+              <button className="close-btn" onClick={() => setPlanPixPayment(null)}>×</button>
+            </div>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.86rem', color: '#475569', lineHeight: 1.45 }}>
+              Escaneie o QR Code ou copie o código PIX para pagar{' '}
+              <strong style={{ color: '#0f172a' }}>R$ {planPixPayment.total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>{' '}
+              ({planPixPayment.billingMode === 'monthly' ? 'Plano Mensal' : 'Licença Completa'}).
+            </p>
+            <div style={{ background: '#ffffff', padding: '0.85rem', borderRadius: '14px', border: '1px solid #e2e8f0', display: 'inline-block', marginBottom: '1rem' }}>
+              <img src={`data:image/png;base64,${planPixPayment.qrCodeBase64}`} alt="QR Code PIX" style={{ width: '210px', height: '210px', display: 'block' }} />
+            </div>
+            <div style={{ textAlign: 'left', marginBottom: '1rem' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#64748b', marginBottom: '0.35rem' }}>PIX Copia e Cola:</div>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <input
+                  type="text"
+                  readOnly
+                  value={planPixPayment.qrCode}
+                  style={{ flex: 1, padding: '0.55rem 0.7rem', fontSize: '0.78rem', borderRadius: '9px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a' }}
+                />
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ padding: '0.55rem 0.9rem', borderRadius: '9px', whiteSpace: 'nowrap' }}
+                  onClick={() => {
+                    navigator.clipboard?.writeText(planPixPayment.qrCode).catch(() => {});
+                    alert('Código PIX copiado!');
+                  }}
+                >
+                  Copiar
+                </button>
+              </div>
+            </div>
+            <div style={{ background: '#fff7ed', border: '1px solid rgba(255,146,28,0.28)', borderRadius: '10px', padding: '0.65rem 0.85rem', fontSize: '0.8rem', color: '#9a3412', fontWeight: 600 }}>
+              Aguardando confirmação automática... Assim que pagar, o pacote libera na hora!
+            </div>
           </div>
         </div>
       )}
