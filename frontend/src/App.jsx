@@ -51,134 +51,133 @@ const maskCpfDisplay = (value) => {
   return str;
 };
 
-// Catálogo oficial dos 5 Pacotes de Upgrade GESTE
+// Catálogo oficial dos 5 Pacotes de Upgrade GESTE (30 dias grátis no cadastro!)
 const GESTE_PLANS = [
   {
     id: 'base',
     order: 1,
     name: 'GESTE Base',
-    tagline: 'O alicerce profissional do seu estoque',
-    audience: 'Pequenos comércios saindo da planilha',
+    tagline: 'Estoque completo + Compras e reposição',
+    audience: 'Empresas organizando estoque e reposição',
     licensePrice: 5000,
     monthlyPrice: 149,
-    usersLimit: 'Até 2 usuários',
+    usersLimit: 'Até 20 usuários',
     includesPrev: null,
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
       'Cadastro completo de Produtos e SKUs',
       'Controle de Estoque Atual (entradas e saídas rápidas)',
       'Histórico detalhado de Movimentações',
-      'Alertas automáticos de Estoque Baixo e Crítico',
-      'Importação de produtos por Planilha (Excel/CSV)',
-      'Até 2 usuários conectados na conta',
+      'Módulo de Compras e Reposição de Estoque',
+      'Alertas automáticos de Estoque Baixo/Crítico + Importar Planilha',
+      'Até 20 usuários conectados na conta',
     ],
   },
   {
     id: 'fluxo',
     order: 2,
     name: 'GESTE Fluxo',
-    tagline: 'Compras, reposição e inteligência de dados',
-    audience: 'Empresas focadas em reposição e custos',
+    tagline: 'CRM completo, funil de vendas e indicadores',
+    audience: 'Equipes comerciais e gestão financeira ativa',
     licensePrice: 7500,
     monthlyPrice: 249,
-    usersLimit: 'Até 5 usuários',
+    usersLimit: 'Até 40 usuários',
     includesPrev: 'GESTE Base',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
-      'Módulo de Compras e Reposição de Estoque',
-      'Relatórios e Indicadores (Curva ABC e Giro)',
-      'Gráficos mensais de Entradas vs. Saídas',
+      'CRM completo com Funil de Vendas (Kanban)',
+      'Relatórios e Indicadores (Curva ABC e Gráficos mensais)',
       'Exportação profissional em Excel e PDF',
-      'Controle de Despesas operacionais',
-      'Até 5 usuários simultâneos',
+      'Cadastro de Clientes com proteção LGPD e CPF mascarado',
+      'Controle de Despesas + Gestão de Equipe e Cargos (RBAC)',
+      'Até 40 usuários simultâneos',
     ],
   },
   {
     id: 'impulso',
     order: 3,
     name: 'GESTE Impulso',
-    tagline: 'Vendas, CRM, equipe e emissão fiscal',
-    audience: 'Operações com equipe comercial ativa',
+    tagline: 'Loja online própria integrada ao estoque + NF-e',
+    audience: 'Lojas que querem vender online com usuários ilimitados',
     licensePrice: 10500,
     monthlyPrice: 399,
-    usersLimit: 'Até 10 usuários',
+    usersLimit: 'Usuários ilimitados',
     includesPrev: 'GESTE Fluxo',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
-      'CRM completo com Funil de Vendas (Kanban)',
-      'Cadastro de Clientes com proteção LGPD e CPF mascarado',
+      'Loja Online própria (GESTE Loja) integrada ao estoque em tempo real',
+      'Central de Pedidos Solicitados + Chat interno + Rastreio de entrega',
       'Emissão e histórico de NF-e / DANFE',
-      'Campanhas de Aniversariantes via WhatsApp',
-      'Controle de Equipe, Cargos (RBAC) e Aprovação de Acessos',
-      'Até 10 usuários simultâneos',
+      'Sincronização de conta do cliente na nuvem (multi-aparelho)',
+      'Aprovação de novos acessos da equipe com segurança multiempresa',
+      'Usuários ilimitados',
     ],
   },
   {
     id: 'vitrine',
     order: 4,
     name: 'GESTE Vitrine',
-    tagline: 'Sua loja online integrada ao estoque 24h',
-    audience: 'Lojas que querem vender pela internet',
+    tagline: 'Loja online turbinada com promoções, cupons e CRM',
+    audience: 'Lojas focadas em escala e conversão digital',
     badge: 'Mais Procurado',
     licensePrice: 14500,
     monthlyPrice: 599,
-    usersLimit: 'Até 20 usuários',
+    usersLimit: 'Usuários ilimitados',
     includesPrev: 'GESTE Impulso',
     allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
-      'Loja Online própria (GESTE Loja) sincronizada com o estoque',
-      'Carrinho inteligente, Cupons de Desconto e Ofertas Relâmpago',
-      'Checkout Online (PIX e Cartão em até 12x) + Recibo por e-mail',
-      'Pedidos Solicitados + Chat interno + Rastreio de entrega',
+      'Loja Online completa com Cupons de Desconto e Ofertas Relâmpago',
+      'Checkout Online integrado (PIX e Cartão até 12x) + Recibo por e-mail',
+      'Campanhas de Aniversariantes via WhatsApp',
       'Avaliações de produtos e vendedores na vitrine',
-      'Sincronização de conta do cliente na nuvem (multi-aparelho)',
+      'Identidade visual e domínio próprio da empresa',
+      'Usuários ilimitados',
     ],
   },
   {
     id: 'infinito',
     order: 5,
     name: 'GESTE Infinito',
-    tagline: 'Ecossistema completo + Apps Android + Push',
-    audience: 'Empresas prontas para escalar com app próprio',
-    badge: 'Completo',
+    tagline: 'Ecossistema completo + Apps Android exclusivos + Push',
+    audience: 'Operações completas com aplicativo próprio no celular',
+    badge: 'Exclusivo com Apps',
     licensePrice: 19900,
     monthlyPrice: 899,
     usersLimit: 'Usuários ilimitados',
     includesPrev: 'GESTE Vitrine',
     allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
-      'Aplicativo Android nativo GESTE Gestão (.APK)',
-      'Aplicativo Android nativo GESTE Loja (.APK)',
-      'Notificações reais no celular (novos produtos, cupons e ofertas)',
-      'Identidade visual e domínio próprio da empresa',
-      'Usuários ilimitados + Backup em nuvem',
-      'Suporte Prioritário dedicado',
+      'EXCLUSIVO: Aplicativo Android nativo GESTE Gestão (.APK)',
+      'EXCLUSIVO: Aplicativo Android nativo GESTE Loja (.APK)',
+      'EXCLUSIVO: Notificações Push reais no celular (novos produtos, cupons e ofertas)',
+      'Loja Online completa integrada ao aplicativo nativo',
+      'Backup prioritário em nuvem + Suporte VIP dedicado',
+      'Usuários ilimitados',
     ],
   },
 ];
 
 const PLAN_COMPARISON_ROWS = [
-  { label: 'Cadastro de Produtos, Estoque e Movimentações', minOrder: 1 },
+  { label: 'Cadastro de Produtos, Estoque Atual e Movimentações', minOrder: 1 },
+  { label: 'Módulo de Compras e Reposição de Estoque', minOrder: 1 },
   { label: 'Alertas de Estoque Baixo / Crítico + Importar Planilha', minOrder: 1 },
-  { label: 'Módulo de Compras e Reposição de Estoque', minOrder: 2 },
+  { label: 'Limite de Usuários: 20 (Base) · 40 (Fluxo) · Ilimitados (3, 4 e 5)', minOrder: 1 },
+  { label: 'CRM Completo com Funil de Vendas (Kanban)', minOrder: 2 },
   { label: 'Relatórios, Curva ABC, Gráficos e Exportar Excel/PDF', minOrder: 2 },
-  { label: 'CRM e Funil de Vendas (Kanban) + Clientes LGPD', minOrder: 3 },
-  { label: 'Emissão de NF-e / DANFE + Campanhas WhatsApp', minOrder: 3 },
-  { label: 'Gestão de Equipe, Cargos (RBAC) e Aprovações', minOrder: 3 },
-  { label: 'Loja Online (GESTE Loja) integrada ao estoque', minOrder: 4 },
-  { label: 'Cupons de Desconto, Ofertas Relâmpago e Checkout Online', minOrder: 4 },
-  { label: 'Pedidos Online, Chat interno, Rastreio e Avaliações', minOrder: 4 },
-  { label: 'Sincronização em nuvem (Carrinho, Favoritos e Histórico)', minOrder: 4 },
-  { label: 'Apps Android nativos (GESTE Gestão + GESTE Loja)', minOrder: 5 },
-  { label: 'Notificações Push no celular (mesmo com app fechado)', minOrder: 5 },
-  { label: 'Domínio próprio, Usuários ilimitados e Suporte Prioritário', minOrder: 5 },
+  { label: 'Clientes LGPD, Despesas e Gestão de Equipe (RBAC)', minOrder: 2 },
+  { label: 'Usuários Ilimitados na conta', minOrder: 3 },
+  { label: 'Loja Online própria (GESTE Loja) integrada ao estoque', minOrder: 3 },
+  { label: 'Pedidos Online, Chat interno, Rastreio e Emissão de NF-e', minOrder: 3 },
+  { label: 'Cupons, Ofertas Relâmpago, Checkout Online e Campanhas WhatsApp', minOrder: 4 },
+  { label: 'Avaliações na Vitrine + Domínio próprio personalizado', minOrder: 4 },
+  { label: 'Apps Android Nativos (GESTE Gestão + GESTE Loja)', minOrder: 5 },
+  { label: 'Notificações Push no celular (mesmo fora do app) + Suporte VIP', minOrder: 5 },
 ];
 
 const TAB_MIN_PLAN = {
-  compras: 'fluxo',
   relatorios: 'fluxo',
-  crm: 'impulso',
-  pedidos: 'vitrine',
+  crm: 'fluxo',
+  pedidos: 'impulso',
 };
 
 const getStatusDetails = (qty) => { const quantity = Number(qty);
@@ -230,6 +229,68 @@ function App() {
       document.body.classList.add('is-android-app');
     }
   }, []);
+
+  // Confirmação automática após retorno do pagamento do plano (?plan_return=1&order_nsu=...)
+  useEffect(() => {
+    if (!currentUser) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('plan_return') !== '1' && !params.get('transaction_nsu')) return;
+    const orderNsu = params.get('order_nsu') || '';
+    const savedRaw = localStorage.getItem('geste_pending_plan_upgrade');
+    const saved = savedRaw ? JSON.parse(savedRaw) : null;
+    const targetPlanId = params.get('target_plan') || saved?.targetPlanId || '';
+    const targetBilling = params.get('billing') || saved?.billingMode || 'license';
+    const checkOrderNsu = orderNsu || saved?.orderNsu || '';
+    if (!checkOrderNsu || !targetPlanId) return;
+
+    (async () => {
+      try {
+        const res = await fetch('https://geste.onrender.com/api/infinitepay/check-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderNsu: checkOrderNsu,
+            transactionNsu: params.get('transaction_nsu') || '',
+            slug: params.get('slug') || saved?.slug || ''
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data.paid || params.get('transaction_nsu')) {
+          const compId = (currentUser.companyCnpj || currentUser.cnpj || saved?.companyCnpj || '').replace(/\D/g, '');
+          const nowIso = new Date().toISOString();
+          if (compId) {
+            await setDoc(doc(db, 'companies', compId), {
+              plan: targetPlanId,
+              planStatus: 'active',
+              planBillingMode: targetBilling,
+              planPaidAt: nowIso,
+              planOrderNsu: checkOrderNsu,
+              planUpdatedAt: nowIso
+            }, { merge: true });
+          }
+          const cleanEmail = (currentUser.email || '').trim().toLowerCase();
+          if (cleanEmail) {
+            await setDoc(doc(db, 'users', cleanEmail), { plan: targetPlanId, planStatus: 'active' }, { merge: true });
+          }
+          const nextUser = { ...currentUser, plan: targetPlanId, planStatus: 'active' };
+          setCurrentUser(nextUser);
+          try {
+            localStorage.setItem('controle_user', JSON.stringify(nextUser));
+            localStorage.removeItem('geste_pending_plan_upgrade');
+            window.history.replaceState({}, document.title, window.location.pathname);
+          } catch {}
+          const unlockedPlan = GESTE_PLANS.find(p => p.id === targetPlanId);
+          setActiveTab('planos');
+          setPlanPaymentFeedback({
+            type: 'success',
+            text: `Pagamento confirmado! O pacote ${unlockedPlan?.name || targetPlanId} foi ativado e todos os módulos já estão liberados.`
+          });
+        }
+      } catch (err) {
+        console.warn('Erro ao verificar retorno do pagamento de plano:', err);
+      }
+    })();
+  }, [currentUser?.email]);
 
   useEffect(() => {
     if (!isMobileMenuOpen) return;
@@ -492,6 +553,8 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [planBillingView, setPlanBillingView] = useState('license'); // 'license' | 'monthly'
   const [isUpdatingPlan, setIsUpdatingPlan] = useState(false);
+  const [isPayingPlan, setIsPayingPlan] = useState(false);
+  const [planPaymentFeedback, setPlanPaymentFeedback] = useState(null);
   const [tempProfile, setTempProfile] = useState({ name: '', role: '', company: '', companyCnpj: '' });
 
   // Dynamic Chart Data based on movements from Jan to Dec
@@ -1226,12 +1289,19 @@ Tenha um dia incrível e cheio de alegrias!`);
       }
 
       const nowIso = new Date().toISOString();
+      const trialEndsIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       const existingComp = companies.find(c =>
         (c.cnpj || '').replace(/\D/g, '') === (p.companyCnpj || '').replace(/\D/g, '')
       );
       const assignedPlan = p.isNewCompany
         ? (p.selectedPlan || 'base')
         : (existingComp?.plan || 'infinito');
+      const assignedStatus = p.isNewCompany
+        ? 'trial'
+        : (existingComp?.planStatus || 'active');
+      const assignedTrialEnds = p.isNewCompany
+        ? trialEndsIso
+        : (existingComp?.trialEndsAt || null);
 
       const userDoc = {
         name: p.name,
@@ -1242,6 +1312,9 @@ Tenha um dia incrível e cheio de alegrias!`);
         role: p.isNewCompany ? 'Administrador' : p.role,
         approved: p.isNewCompany ? true : false,
         plan: assignedPlan,
+        planStatus: assignedStatus,
+        trialStartedAt: p.isNewCompany ? nowIso : (existingComp?.trialStartedAt || null),
+        trialEndsAt: assignedTrialEnds,
         planBillingMode: p.planBillingMode || 'license',
         emailVerifiedByOtp: true,
         emailVerifiedAt: nowIso,
@@ -1259,6 +1332,9 @@ Tenha um dia incrível e cheio de alegrias!`);
         };
         if (p.isNewCompany) {
           compPayload.plan = assignedPlan;
+          compPayload.planStatus = 'trial';
+          compPayload.trialStartedAt = nowIso;
+          compPayload.trialEndsAt = trialEndsIso;
           compPayload.planBillingMode = p.planBillingMode || 'license';
           compPayload.planUpdatedAt = nowIso;
         }
@@ -2090,10 +2166,10 @@ Tenha um dia incrível e cheio de alegrias!`);
                               <div className="register-plan-picker-head">
                                 <div>
                                   <div className="register-plan-picker-title">
-                                    <IconSparkles size={15} style={{ color: '#FF921C' }} /> Escolha o Pacote GESTE
+                                    <IconSparkles size={15} style={{ color: '#FF921C' }} /> Escolha seu Pacote · 30 dias grátis
                                   </div>
                                   <div className="register-plan-picker-sub">
-                                    Você poderá fazer upgrade a qualquer momento dentro do sistema.
+                                    Teste gratuitamente por 30 dias sem compromisso. Pague apenas ao ativar ou fazer upgrade.
                                   </div>
                                 </div>
                                 <div className="register-plan-billing-mini">
@@ -2347,44 +2423,114 @@ Tenha um dia incrível e cheio de alegrias!`);
         : (navTabs.find(t => t.id === activeTab) || navTabs[1]);
   const insideApp = isRunningInAndroidApp();
 
-  // Pacote ativo da empresa (empresas existentes sem plano salvo entram no GESTE Infinito completo)
+  // Pacote ativo e status dos 30 dias grátis da empresa
   const activeCompanyRecord = companies.find(c =>
     (c.cnpj || '').replace(/\D/g, '') === (currentUser.companyCnpj || currentUser.cnpj || '').replace(/\D/g, '')
   );
   const currentPlanId = activeCompanyRecord?.plan || currentUser.plan || 'infinito';
   const currentPlanObj = GESTE_PLANS.find(p => p.id === currentPlanId) || GESTE_PLANS[GESTE_PLANS.length - 1];
+  const planStatus = activeCompanyRecord?.planStatus || currentUser.planStatus || 'active';
+  const trialEndsAtRaw = activeCompanyRecord?.trialEndsAt || currentUser.trialEndsAt || null;
+  const trialDaysLeft = trialEndsAtRaw
+    ? Math.max(0, Math.ceil((new Date(trialEndsAtRaw).getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+    : 0;
+  const isTrialActive = planStatus === 'trial' && trialDaysLeft > 0;
+  const isTrialExpired = planStatus === 'trial' && trialEndsAtRaw && trialDaysLeft <= 0;
+
   const isTabLocked = (tabId) => !currentPlanObj.allowedTabs.includes(tabId);
   const getRequiredPlanForTab = (tabId) => {
     const reqId = TAB_MIN_PLAN[tabId] || 'infinito';
     return GESTE_PLANS.find(p => p.id === reqId) || GESTE_PLANS[GESTE_PLANS.length - 1];
   };
 
+  // Pagamento online real do plano com liberação automática no retorno
+  const handlePayAndActivatePlan = async (targetPlan, billingMode = planBillingView) => {
+    setIsPayingPlan(true);
+    setPlanPaymentFeedback(null);
+    try {
+      const amount = billingMode === 'monthly' ? targetPlan.monthlyPrice : targetPlan.licensePrice;
+      const modeLabel = billingMode === 'monthly' ? 'Assinatura Mensal' : 'Licença Completa';
+      const orderNsu = `GESTE-PLAN-${targetPlan.id.toUpperCase()}-${Date.now()}`;
+      const returnUrl = `${window.location.origin}/?plan_return=1&order_nsu=${encodeURIComponent(orderNsu)}&target_plan=${encodeURIComponent(targetPlan.id)}&billing=${encodeURIComponent(billingMode)}`;
+
+      const res = await fetch('https://geste.onrender.com/api/infinitepay/create-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderNsu,
+          totalAmount: amount,
+          useNetSingleItem: true,
+          description: `${targetPlan.name} (${modeLabel}) - ${currentUser.company || 'Empresa'}`,
+          customRedirectUrl: returnUrl,
+          customer: {
+            name: currentUser.name || '',
+            email: currentUser.email || '',
+            phone: currentUser.phone || '',
+          }
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.checkoutUrl) {
+        setPlanPaymentFeedback({
+          type: 'error',
+          text: data.error || 'Não foi possível abrir o checkout agora. Você também pode solicitar ativação pelo WhatsApp.'
+        });
+        setIsPayingPlan(false);
+        return;
+      }
+
+      try {
+        localStorage.setItem('geste_pending_plan_upgrade', JSON.stringify({
+          orderNsu: data.orderNsu || orderNsu,
+          slug: data.slug || '',
+          targetPlanId: targetPlan.id,
+          billingMode,
+          companyCnpj: currentUser.companyCnpj || currentUser.cnpj || '',
+          companyName: currentUser.company || '',
+          createdAt: Date.now()
+        }));
+      } catch {}
+
+      window.location.href = data.checkoutUrl;
+    } catch (err) {
+      console.error('Erro ao gerar checkout do plano:', err);
+      setPlanPaymentFeedback({
+        type: 'error',
+        text: 'Erro de conexão ao gerar o pagamento. Tente novamente em instantes.'
+      });
+    } finally {
+      setIsPayingPlan(false);
+    }
+  };
+
   const handleRequestPlanUpgrade = (targetPlan) => {
     const priceLabel = planBillingView === 'monthly'
       ? `R$ ${targetPlan.monthlyPrice.toLocaleString('pt-BR')}/mês`
       : `R$ ${targetPlan.licensePrice.toLocaleString('pt-BR')} (Licença Completa)`;
-    const msg = `Olá! Tenho interesse em fazer upgrade da empresa *${currentUser.company || 'Minha Empresa'}* (CNPJ: ${currentUser.companyCnpj || currentUser.cnpj || 'não informado'}) do plano *${currentPlanObj.name}* para o pacote *${targetPlan.name}* (${priceLabel}).`;
+    const msg = `Olá! Tenho interesse no pacote *${targetPlan.name}* (${priceLabel}) para a empresa *${currentUser.company || 'Minha Empresa'}* (CNPJ: ${currentUser.companyCnpj || currentUser.cnpj || 'não informado'}).`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
-  const handleAdminChangeCompanyPlan = async (newPlanId) => {
+  const handleAdminChangeCompanyPlan = async (newPlanId, newStatus = 'active') => {
     if (!isAdmin) return;
     setIsUpdatingPlan(true);
     try {
       const targetDocId = activeCompanyRecord?.id || (currentUser.companyCnpj || currentUser.cnpj || '').replace(/\D/g, '');
+      const nowIso = new Date().toISOString();
       if (targetDocId) {
         await setDoc(doc(db, 'companies', targetDocId), {
           plan: newPlanId,
-          planUpdatedAt: new Date().toISOString(),
+          planStatus: newStatus,
+          planUpdatedAt: nowIso,
           name: activeCompanyRecord?.name || currentUser.company || 'Empresa',
           cnpj: activeCompanyRecord?.cnpj || currentUser.companyCnpj || currentUser.cnpj || '',
         }, { merge: true });
       }
       const cleanEmail = (currentUser.email || '').trim().toLowerCase();
       if (cleanEmail) {
-        await setDoc(doc(db, 'users', cleanEmail), { plan: newPlanId }, { merge: true });
+        await setDoc(doc(db, 'users', cleanEmail), { plan: newPlanId, planStatus: newStatus }, { merge: true });
       }
-      const nextUser = { ...currentUser, plan: newPlanId };
+      const nextUser = { ...currentUser, plan: newPlanId, planStatus: newStatus };
       setCurrentUser(nextUser);
       try { localStorage.setItem('controle_user', JSON.stringify(nextUser)); } catch {}
     } catch (err) {
@@ -2978,6 +3124,26 @@ Tenha um dia incrível e cheio de alegrias!`);
       </div>
       )}
 
+      {/* Faixa de Período de Teste Grátis (30 dias) */}
+      {isTrialActive && (
+        <div className="trial-status-banner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+            <IconSparkles size={17} style={{ color: '#FF921C', flexShrink: 0 }} />
+            <span>
+              <strong>Teste grátis ativo ({trialDaysLeft} {trialDaysLeft === 1 ? 'dia restante' : 'dias restantes'})</strong> no pacote <strong>{currentPlanObj.name}</strong>. Ative seu plano antes do vencimento para continuar sem interrupções.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ padding: '0.45rem 0.9rem', fontSize: '0.8rem', borderRadius: '9px' }}
+            onClick={() => setActiveTab('planos')}
+          >
+            Ativar Plano Agora
+          </button>
+        </div>
+      )}
+
       {/* Aviso de Aprovações Pendentes (exclusivo Administrador) */}
       {isAdmin && pendingApprovals.length > 0 && (
         <div className="pending-approvals-banner">
@@ -3017,17 +3183,53 @@ Tenha um dia incrível e cheio de alegrias!`);
           ))}
         </nav>
 
+        {/* Tela de Bloqueio quando os 30 dias grátis terminam (exibe automaticamente até pagar/ativar) */}
+        {isTrialExpired && activeTab !== 'planos' && activeTab !== 'perfil' && (
+          <div className="plan-lock-gate">
+            <div className="plan-lock-icon-wrap">
+              <IconLock size={28} />
+            </div>
+            <span className="plan-lock-pill">Período de 30 dias grátis encerrado</span>
+            <h2>Ative o {currentPlanObj.name} para continuar usando</h2>
+            <p>
+              Os 30 dias gratuitos da empresa <strong>{currentUser.company}</strong> terminaram. Seus produtos, estoque e histórico continuam 100% salvos — basta concluir o pagamento abaixo para liberar o acesso imediatamente.
+            </p>
+            <div className="plan-lock-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={isPayingPlan}
+                onClick={() => handlePayAndActivatePlan(currentPlanObj, planBillingView)}
+              >
+                <IconSparkles size={16} /> {isPayingPlan ? 'Abrindo pagamento...' : `Pagar e Ativar ${currentPlanObj.name}`}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setActiveTab('planos')}
+              >
+                Trocar de pacote
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Tela Dedicada de Planos & Upgrade (5 Pacotes GESTE) */}
         {activeTab === 'planos' && (
           <div className="plans-page">
+            {planPaymentFeedback && (
+              <div className={`auth-feedback-box ${planPaymentFeedback.type}`} style={{ marginBottom: 0 }}>
+                {planPaymentFeedback.text}
+              </div>
+            )}
             <div className="plans-hero-card">
               <div className="plans-hero-left">
                 <span className="plans-current-badge">
-                  <IconSparkles size={14} /> Plano ativo: {currentPlanObj.name}
+                  <IconSparkles size={14} /> {isTrialActive ? `Teste grátis (${trialDaysLeft}d) · ${currentPlanObj.name}` : isTrialExpired ? `Teste expirado · ${currentPlanObj.name}` : `Plano ativo: ${currentPlanObj.name}`}
                 </span>
-                <h2>Escale sua operação no ritmo da sua empresa</h2>
+                <h2>30 dias grátis para testar · Ativação automática após pagamento</h2>
                 <p>
-                  Comece com controle total do seu estoque e desbloqueie compras, BI, CRM, loja online e aplicativos Android conforme sua operação cresce.
+                  Escolha o pacote ideal para o momento da sua empresa. Ao realizar o pagamento online (PIX ou Cartão até 12x), o sistema reconhece a aprovação e libera todos os módulos na hora.
                 </p>
               </div>
               <div className="plans-billing-toggle" role="tablist" aria-label="Modalidade de pagamento">
@@ -3104,17 +3306,27 @@ Tenha um dia incrível e cheio de alegrias!`);
                     </div>
 
                     <div className="plan-card-footer">
-                      {isCurrent ? (
+                      {isCurrent && planStatus === 'active' ? (
                         <button type="button" className="plan-cta-btn current" disabled>
-                          Plano Atual da Empresa
+                          Plano Ativo e Pago
+                        </button>
+                      ) : isCurrent && (isTrialActive || isTrialExpired) ? (
+                        <button
+                          type="button"
+                          className="plan-cta-btn primary"
+                          disabled={isPayingPlan}
+                          onClick={() => handlePayAndActivatePlan(plan, planBillingView)}
+                        >
+                          {isPayingPlan ? 'Abrindo pagamento...' : `Ativar ${plan.name.replace('GESTE ', '')} Agora`}
                         </button>
                       ) : isHigher ? (
                         <button
                           type="button"
                           className={`plan-cta-btn ${plan.badge === 'Mais Procurado' || plan.id === 'infinito' ? 'primary' : 'outline'}`}
-                          onClick={() => handleRequestPlanUpgrade(plan)}
+                          disabled={isPayingPlan}
+                          onClick={() => handlePayAndActivatePlan(plan, planBillingView)}
                         >
-                          Fazer Upgrade para {plan.name.replace('GESTE ', '')}
+                          {isPayingPlan ? 'Abrindo pagamento...' : `Pagar e Liberar ${plan.name.replace('GESTE ', '')}`}
                         </button>
                       ) : (
                         <button
@@ -3122,7 +3334,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                           className="plan-cta-btn muted"
                           onClick={() => handleRequestPlanUpgrade(plan)}
                         >
-                          Consultar {plan.name.replace('GESTE ', '')}
+                          Falar no WhatsApp
                         </button>
                       )}
                     </div>
@@ -3204,9 +3416,10 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <button
                   type="button"
                   className="btn-primary"
-                  onClick={() => handleRequestPlanUpgrade(reqPlan)}
+                  disabled={isPayingPlan}
+                  onClick={() => handlePayAndActivatePlan(reqPlan, planBillingView)}
                 >
-                  <IconSparkles size={16} /> Solicitar Upgrade ({reqPlan.name})
+                  <IconSparkles size={16} /> {isPayingPlan ? 'Abrindo pagamento...' : `Pagar e Liberar ${reqPlan.name}`}
                 </button>
                 <button
                   type="button"
