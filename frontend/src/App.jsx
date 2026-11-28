@@ -230,6 +230,12 @@ function App() {
     }
   }, []);
 
+  const [planBillingView, setPlanBillingView] = useState('license'); // 'license' | 'monthly'
+  const [isUpdatingPlan, setIsUpdatingPlan] = useState(false);
+  const [isPayingPlan, setIsPayingPlan] = useState(false);
+  const [planPixPayment, setPlanPixPayment] = useState(null);
+  const [planPaymentFeedback, setPlanPaymentFeedback] = useState(null);
+
   // Polling automático do PIX Mercado Pago para liberação instantânea de planos/upgrade no Gestão
   useEffect(() => {
     if (!planPixPayment || !planPixPayment.id || !currentUser) return;
@@ -602,11 +608,6 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [planBillingView, setPlanBillingView] = useState('license'); // 'license' | 'monthly'
-  const [isUpdatingPlan, setIsUpdatingPlan] = useState(false);
-  const [isPayingPlan, setIsPayingPlan] = useState(false);
-  const [planPixPayment, setPlanPixPayment] = useState(null);
-  const [planPaymentFeedback, setPlanPaymentFeedback] = useState(null);
   const [tempProfile, setTempProfile] = useState({ name: '', role: '', company: '', companyCnpj: '' });
 
   // Dynamic Chart Data based on movements from Jan to Dec
