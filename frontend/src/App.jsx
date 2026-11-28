@@ -207,6 +207,16 @@ function App() {
     return () => clearInterval(t);
   }, [adminOtpCooldown]);
 
+  // Rola o formulário de login/cadastro para o topo sempre que aparecer aviso ou a tela do código de 6 dígitos
+  useEffect(() => {
+    if (authFeedback || adminOtpChallenge) {
+      try {
+        document.querySelector('.responsive-admin-login-form-container')?.scrollTo({ top: 0, behavior: 'smooth' });
+        document.querySelector('.login-page-shell')?.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch {}
+    }
+  }, [authFeedback, adminOtpChallenge]);
+
   const [items, setItems] = useState([]);
   const [movements, setMovements] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -1353,13 +1363,17 @@ Tenha um dia incrível e cheio de alegrias!`);
         }
         setIsLoggingIn(true);
         try {
-          // 1) Validação real de domínio/MX do e-mail antes de enviar o código
+          // 1) Validação real de domínio/MX do e-mail antes de enviar o código (timeout curto de 4.5s para nunca travar)
           try {
+            const mxController = new AbortController();
+            const mxTimer = setTimeout(() => mxController.abort(), 4500);
             const domRes = await fetch('https://geste.onrender.com/api/auth/check-email-domain', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ email: cleanEmail }),
+              signal: mxController.signal,
             });
+            clearTimeout(mxTimer);
             const domData = await domRes.json();
             if (!domRes.ok || domData.valid === false) {
               setAuthFeedback({
@@ -2210,8 +2224,14 @@ Tenha um dia incrível e cheio de alegrias!`);
                     </button>
                   </div>
                 )}
+                {authFeedback && loginMode === 'register' && (
+                  <div className={`auth-feedback-box ${authFeedback.type}`} style={{ marginBottom: '1rem' }}>
+                    <div className="auth-feedback-title">{authFeedback.title}</div>
+                    <div>{authFeedback.text}</div>
+                  </div>
+                )}
                 <button type="submit" disabled={isLoggingIn} className="btn-primary login-submit-btn">
-                  {isLoggingIn ? 'Aguarde...' : (loginMode === 'login' ? 'Entrar no Sistema' : 'Enviar Código e Cadastrar')}
+                  {isLoggingIn ? 'Enviando código...' : (loginMode === 'login' ? 'Entrar no Sistema' : 'Enviar Código e Cadastrar')}
                 </button>
               </form>
               )}

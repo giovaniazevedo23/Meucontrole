@@ -93,7 +93,7 @@ h1, h2, h3 {
   width: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   padding: 2.5rem 1.5rem 5rem;
   background: #ffffff;
@@ -102,6 +102,7 @@ h1, h2, h3 {
 .responsive-admin-login-inner {
   width: 100%;
   max-width: 420px;
+  margin: auto 0;
 }
 
 .responsive-admin-login-brand {
@@ -262,8 +263,8 @@ h1, h2, h3 {
 
   .login-page-shell:not(.is-android-app) .responsive-admin-login-form-container {
     flex: 1;
-    padding: 3rem 3.5rem;
-    justify-content: center;
+    padding: 2.5rem 3.5rem 4rem;
+    justify-content: flex-start;
     overflow-y: auto;
   }
 
