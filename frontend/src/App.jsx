@@ -1216,6 +1216,13 @@ Tenha um dia incrível e cheio de alegrias!`);
       }
 
       const nowIso = new Date().toISOString();
+      const existingComp = companies.find(c =>
+        (c.cnpj || '').replace(/\D/g, '') === (p.companyCnpj || '').replace(/\D/g, '')
+      );
+      const assignedPlan = p.isNewCompany
+        ? (p.selectedPlan || 'base')
+        : (existingComp?.plan || 'infinito');
+
       const userDoc = {
         name: p.name,
         email: p.email,
@@ -1224,6 +1231,8 @@ Tenha um dia incrível e cheio de alegrias!`);
         companyCnpj: p.companyCnpj,
         role: p.isNewCompany ? 'Administrador' : p.role,
         approved: p.isNewCompany ? true : false,
+        plan: assignedPlan,
+        planBillingMode: p.planBillingMode || 'license',
         emailVerifiedByOtp: true,
         emailVerifiedAt: nowIso,
         phone: p.phone || '',
@@ -1233,15 +1242,22 @@ Tenha um dia incrível e cheio de alegrias!`);
 
       if (p.companyCnpj && p.company) {
         const compRef = doc(db, 'companies', p.companyCnpj.replace(/\D/g, ''));
-        await setDoc(compRef, {
+        const compPayload = {
           name: p.company,
           cnpj: p.companyCnpj,
           createdAt: nowIso
-        }, { merge: true });
+        };
+        if (p.isNewCompany) {
+          compPayload.plan = assignedPlan;
+          compPayload.planBillingMode = p.planBillingMode || 'license';
+          compPayload.planUpdatedAt = nowIso;
+        }
+        await setDoc(compRef, compPayload, { merge: true });
       }
 
       setAdminOtpChallenge(null);
       setAdminOtpInput('');
+      setActiveTab('estoque');
       setCurrentUser({ ...userDoc });
     } catch (err) {
       console.error('Erro cadastro pós-OTP Gestão:', err);
@@ -1375,6 +1391,8 @@ Tenha um dia incrível e cheio de alegrias!`);
               companyCnpj: loginData.companyCnpj.trim(),
               role: loginData.role,
               isNewCompany: loginData.companySelect === 'NEW',
+              selectedPlan: loginData.selectedPlan || 'base',
+              planBillingMode: loginData.planBillingMode || 'license',
               phone: loginData.phone || '',
             }
           });
@@ -2037,7 +2055,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                             }}
                           />
                         </div>
-                        <div className="form-group" style={{ marginBottom: '2rem' }}>
+                        <div className="form-group" style={{ marginBottom: '1.5rem' }}>
                           <label>E-mail da Empresa</label>
                           <input 
                             type="email" 
@@ -2047,8 +2065,116 @@ Tenha um dia incrível e cheio de alegrias!`);
                             onChange={e => setLoginData({...loginData, companyEmail: e.target.value})}
                           />
                         </div>
+
+                        {/* Seleção do Pacote GESTE no ato do cadastro de nova empresa */}
+                        {(() => {
+                          const regBilling = loginData.planBillingMode || 'license';
+                          const regPlanId = loginData.selectedPlan || 'base';
+                          const selectedPlanDetails = GESTE_PLANS.find(p => p.id === regPlanId) || GESTE_PLANS[0];
+                          return (
+                            <div className="register-plan-picker">
+                              <div className="register-plan-picker-head">
+                                <div>
+                                  <div className="register-plan-picker-title">
+                                    <IconSparkles size={15} style={{ color: '#FF921C' }} /> Escolha o Pacote GESTE
+                                  </div>
+                                  <div className="register-plan-picker-sub">
+                                    Você poderá fazer upgrade a qualquer momento dentro do sistema.
+                                  </div>
+                                </div>
+                                <div className="register-plan-billing-mini">
+                                  <button
+                                    type="button"
+                                    className={regBilling === 'license' ? 'active' : ''}
+                                    onClick={() => setLoginData({ ...loginData, planBillingMode: 'license' })}
+                                  >
+                                    Licença
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={regBilling === 'monthly' ? 'active' : ''}
+                                    onClick={() => setLoginData({ ...loginData, planBillingMode: 'monthly' })}
+                                  >
+                                    Mensal
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="register-plan-options">
+                                {GESTE_PLANS.map(plan => {
+                                  const isSel = plan.id === regPlanId;
+                                  const val = regBilling === 'monthly' ? plan.monthlyPrice : plan.licensePrice;
+                                  return (
+                                    <button
+                                      key={plan.id}
+                                      type="button"
+                                      className={`register-plan-option ${isSel ? 'selected' : ''}`}
+                                      onClick={() => setLoginData({ ...loginData, selectedPlan: plan.id })}
+                                    >
+                                      <div className="register-plan-option-top">
+                                        <span className="register-plan-radio" aria-hidden="true">
+                                          {isSel && <span className="register-plan-radio-dot" />}
+                                        </span>
+                                        <div className="register-plan-option-info">
+                                          <div className="register-plan-option-name-row">
+                                            <strong>{plan.name}</strong>
+                                            {plan.badge && (
+                                              <span className={`register-plan-mini-badge ${plan.id === 'infinito' ? 'dark' : ''}`}>
+                                                {plan.badge}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <span className="register-plan-option-tag">{plan.tagline}</span>
+                                        </div>
+                                        <div className="register-plan-option-price">
+                                          <strong>R$ {val.toLocaleString('pt-BR')}</strong>
+                                          <span>{regBilling === 'monthly' ? '/mês' : 'único'}</span>
+                                        </div>
+                                      </div>
+
+                                      {isSel && (
+                                        <div className="register-plan-option-details">
+                                          {plan.includesPrev && (
+                                            <div className="register-plan-inherits">
+                                              Inclui tudo do <strong>{plan.includesPrev}</strong> +
+                                            </div>
+                                          )}
+                                          <ul>
+                                            {plan.features.map((feat, i) => (
+                                              <li key={i}>
+                                                <span className="plan-check-icon"><IconCheck size={11} /></span>
+                                                <span>{feat}</span>
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        </div>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="register-plan-summary-bar">
+                                Selecionado: <strong>{selectedPlanDetails.name}</strong> ({selectedPlanDetails.usersLimit})
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </>
                     )}
+
+                    {loginData.companySelect && loginData.companySelect !== 'NEW' && (() => {
+                      const chosenComp = companies.find(c => c.cnpj === loginData.companySelect);
+                      const compPlan = GESTE_PLANS.find(p => p.id === (chosenComp?.plan || 'infinito')) || GESTE_PLANS[4];
+                      return (
+                        <div className="register-existing-plan-note">
+                          <IconSparkles size={15} style={{ color: '#FF921C', flexShrink: 0 }} />
+                          <span>
+                            Pacote ativo desta empresa: <strong>{compPlan.name}</strong> ({compPlan.tagline}).
+                          </span>
+                        </div>
+                      );
+                    })()}
                     <div className="form-group" style={{ marginBottom: '2rem' }}>
                       <label>Seu WhatsApp</label>
                       <input 

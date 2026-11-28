@@ -3193,3 +3193,240 @@ html, body { overflow-x: clip; max-width: 100vw; }
   margin-top: 0.4rem;
   width: 100%;
 }
+
+/* Seletor de Pacotes GESTE na tela de Cadastro de Nova Empresa */
+.register-plan-picker {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 0.95rem;
+  margin-bottom: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.register-plan-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.register-plan-picker-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.register-plan-picker-sub {
+  font-size: 0.74rem;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.register-plan-billing-mini {
+  display: inline-flex;
+  background: #e2e8f0;
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.register-plan-billing-mini button {
+  padding: 0.28rem 0.55rem;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.register-plan-billing-mini button.active {
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.register-plan-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.register-plan-option {
+  width: 100%;
+  padding: 0.72rem 0.8rem;
+  border-radius: 11px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.register-plan-option:hover {
+  border-color: #cbd5e1;
+}
+
+.register-plan-option.selected {
+  border: 2px solid var(--primary-color);
+  background: #fffaf5;
+}
+
+.register-plan-option-top {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.register-plan-radio {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.register-plan-option.selected .register-plan-radio {
+  border-color: var(--primary-color);
+}
+
+.register-plan-radio-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--primary-color);
+}
+
+.register-plan-option-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.register-plan-option-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.register-plan-option-name-row strong {
+  font-size: 0.86rem;
+  color: #0f172a;
+}
+
+.register-plan-mini-badge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  background: var(--primary-color);
+  color: #ffffff;
+}
+
+.register-plan-mini-badge.dark {
+  background: #0f172a;
+}
+
+.register-plan-option-tag {
+  font-size: 0.72rem;
+  color: #64748b;
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.register-plan-option-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  line-height: 1.15;
+}
+
+.register-plan-option-price strong {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.register-plan-option.selected .register-plan-option-price strong {
+  color: #c2410c;
+}
+
+.register-plan-option-price span {
+  font-size: 0.66rem;
+  color: #94a3b8;
+}
+
+.register-plan-option-details {
+  border-top: 1px solid rgba(255, 146, 28, 0.2);
+  padding-top: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.register-plan-inherits {
+  font-size: 0.72rem;
+  color: #c2410c;
+  background: #fff7ed;
+  padding: 0.28rem 0.55rem;
+  border-radius: 7px;
+}
+
+.register-plan-option-details ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.register-plan-option-details li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: #334155;
+  line-height: 1.35;
+}
+
+.register-plan-summary-bar {
+  font-size: 0.76rem;
+  color: #475569;
+  text-align: center;
+  padding-top: 0.25rem;
+}
+
+.register-existing-plan-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #fff7ed;
+  border: 1px solid rgba(255, 146, 28, 0.3);
+  color: #9a3412;
+  font-size: 0.78rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  margin-bottom: 1.4rem;
+  line-height: 1.4;
+}
