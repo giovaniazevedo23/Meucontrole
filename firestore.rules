@@ -169,6 +169,14 @@ service cloud.firestore {
       allow read, write: if isStaff();
     }
 
+    // 11. Notificações públicas da vitrine (novos produtos, cupons e ofertas)
+    // Leitura pública para o serviço de segundo plano do APK Android funcionar 24h; escrita restrita à equipe
+    match /notifications/{notifId} {
+      allow read: if true;
+      allow create: if isStaff() && request.resource.data.companyCnpj == staffCompanyCnpj();
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
     // Bloqueia qualquer outra coleção não listada explicitamente
     match /{document=**} {
       allow read, write: if false;

@@ -599,6 +599,25 @@ Tenha um dia incrível e cheio de alegrias!`);
     reader.readAsBinaryString(file);
   };
 
+  const publishStoreNotification = async ({ type, title, body, productId = null, couponCode = null }) => {
+    try {
+      const cnpj = currentUser?.companyCnpj || currentUser?.cnpj || '00.000.000/0001-00';
+      await addDoc(collection(db, 'notifications'), {
+        type,
+        title,
+        body,
+        companyCnpj: cnpj,
+        companyName: currentUser?.company || 'GESTE Loja',
+        productId,
+        couponCode,
+        createdAt: new Date().toISOString(),
+        createdAtMs: Date.now()
+      });
+    } catch (err) {
+      console.error('Erro ao publicar notificação da loja:', err);
+    }
+  };
+
   const handleAddItem = async (e) => {
     e.preventDefault();
     const item = {
@@ -623,6 +642,13 @@ Tenha um dia incrível e cheio de alegrias!`);
       companyCnpj: currentUser.companyCnpj || currentUser.cnpj || '00.000.000/0001-00'
     };
     await setDoc(doc(db, 'movements', movement.id), movement);
+
+    publishStoreNotification({
+      type: 'product',
+      title: 'Novo produto na loja!',
+      body: `${item.name} chegou por R$ ${Number(item.price || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Confira agora!`,
+      productId: item.id
+    });
 
     setIsModalOpen(false);
     setNewItem({ name: '', sku: '', quantity: 0, location: '', price: 0, category: 'Tecnologia', imageUrl: '', imageUrls: [], freeShipping: false, deliveryDays: 3, allowInstallments: false, maxInstallments: 1, hasInterest: false, interestRate: 0 });
@@ -755,6 +781,12 @@ Tenha um dia incrível e cheio de alegrias!`);
     };
     
     await setDoc(doc(db, 'items', targetItem.id), updatedItem);
+    publishStoreNotification({
+      type: 'offer',
+      title: `Oferta Relâmpago: ${targetItem.name}`,
+      body: `De R$ ${Number(updatedItem.originalPrice || targetItem.price).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} por R$ ${Number(updatedItem.price).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} por ${offerFormData.hours}h!`,
+      productId: targetItem.id
+    });
     setIsOfferModalOpen(false);
     setOfferFormData({ itemId: '', offerPrice: 0, hours: 24 });
     alert('Oferta relâmpago adicionada com sucesso!');
@@ -836,6 +868,12 @@ Tenha um dia incrível e cheio de alegrias!`);
         usageLimit: newCoupon.usageLimit ? Number(newCoupon.usageLimit) : null,
         usedCount: 0,
         companyCnpj: currentUser.companyCnpj
+      });
+      publishStoreNotification({
+        type: 'coupon',
+        title: `Cupom ${newCoupon.code.toUpperCase()} liberado!`,
+        body: `Aproveite ${Number(newCoupon.discount)}% de desconto usando o código ${newCoupon.code.toUpperCase()} na sua compra.`,
+        couponCode: newCoupon.code.toUpperCase()
       });
       setIsCouponModalOpen(false);
       setNewCoupon({ code: '', discount: 10, expireDate: '', minPurchaseValue: 0, usageLimit: '' });
