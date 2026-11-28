@@ -177,6 +177,14 @@ service cloud.firestore {
       allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
     }
 
+    // 12. Alertas de novas vendas e mensagens de clientes para o APK do GESTE Gestão
+    // Contém apenas resumo curto sem dados sensíveis (sem CPF, endereço ou e-mail)
+    match /admin_notifications/{notifId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
     // Bloqueia qualquer outra coleção não listada explicitamente
     match /{document=**} {
       allow read, write: if false;
