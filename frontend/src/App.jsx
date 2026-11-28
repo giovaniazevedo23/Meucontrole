@@ -58,6 +58,16 @@ function App() {
   const [authFeedback, setAuthFeedback] = useState(null); // { type: 'success' | 'error', title: string, text: string }
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  // Verificação obrigatória por Código OTP de 6 dígitos ANTES de criar a conta
+  const [adminOtpChallenge, setAdminOtpChallenge] = useState(null);
+  const [adminOtpInput, setAdminOtpInput] = useState('');
+  const [adminOtpCooldown, setAdminOtpCooldown] = useState(0);
+
+  useEffect(() => {
+    if (adminOtpCooldown <= 0) return;
+    const t = setInterval(() => setAdminOtpCooldown(c => (c > 0 ? c - 1 : 0)), 1000);
+    return () => clearInterval(t);
+  }, [adminOtpCooldown]);
 
   const [items, setItems] = useState([]);
   const [movements, setMovements] = useState([]);
@@ -916,6 +926,156 @@ Tenha um dia incrível e cheio de alegrias!`);
     }
   };
 
+  const generateAdminOtp = () => {
+    const arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    return String(100000 + (arr[0] % 900000));
+  };
+
+  const sendAdminOtpEmail = async (targetEmail, userName, code) => {
+    const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
+    const otpHtml = `
+      <div style="font-family: 'Segoe UI', Arial, sans-serif; color: #1F2937; max-width: 560px; margin: 0 auto; background: #ffffff; padding: 32px; border-radius: 14px; border-top: 5px solid #FF921C; box-shadow: 0 8px 24px rgba(0,0,0,0.08);">
+        <div style="text-align: center; margin-bottom: 24px;">
+          <img src="https://meucontrole-hbe8.onrender.com/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 14px; margin-bottom: 10px;" />
+          <h1 style="color: #FF921C; margin: 0; font-size: 24px; font-weight: 800;">GESTE Gestão</h1>
+          <p style="color: #64748B; font-size: 13px; margin: 4px 0 0;">Confirmação de E-mail Empresarial</p>
+        </div>
+        <p style="font-size: 15px; color: #374151;">Olá, <strong>${userName || 'Usuário'}</strong>,</p>
+        <p style="font-size: 15px; line-height: 1.6; color: #4B5563;">Para confirmar que este e-mail realmente existe e pertence a você antes de criar sua conta no painel <strong>GESTE Gestão</strong>, digite o código abaixo:</p>
+        <div style="background: #FFF7ED; border: 2px dashed #FF921C; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
+          <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: #9A3412; font-weight: 700; margin-bottom: 6px;">Seu código de verificação</div>
+          <div style="font-size: 36px; font-weight: 800; letter-spacing: 6px; color: #111827;">${formattedCode}</div>
+          <div style="font-size: 12px; color: #64748B; margin-top: 8px;">Válido por 10 minutos • Não compartilhe este código</div>
+        </div>
+        <p style="font-size: 13px; color: #6B7280; text-align: center;">Se você não solicitou este cadastro, basta ignorar este e-mail — nenhuma conta será criada.</p>
+      </div>
+    `;
+    await emailjs.send(
+      'service_n2k30o9',
+      'template_tht2nks',
+      {
+        to_email: targetEmail,
+        subject: `${code} é o seu código de verificação — GESTE Gestão`,
+        html_message: otpHtml
+      },
+      { publicKey: 'mNLHg4WMPI_KmzA8c' }
+    );
+  };
+
+  const handleResendAdminOtp = async () => {
+    if (!adminOtpChallenge || adminOtpCooldown > 0) return;
+    setIsLoggingIn(true);
+    setAuthFeedback(null);
+    try {
+      const newCode = generateAdminOtp();
+      await sendAdminOtpEmail(adminOtpChallenge.email, adminOtpChallenge.pendingData.name, newCode);
+      setAdminOtpChallenge(prev => ({ ...prev, code: newCode, expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0 }));
+      setAdminOtpCooldown(60);
+      setAdminOtpInput('');
+      setAuthFeedback({
+        type: 'success',
+        title: 'Novo código enviado!',
+        text: `Enviamos um novo código de 6 dígitos para ${adminOtpChallenge.email}. Verifique Caixa de Entrada e Spam.`
+      });
+    } catch (err) {
+      console.error(err);
+      setAuthFeedback({ type: 'error', title: 'Erro ao reenviar', text: 'Não foi possível reenviar o código agora.' });
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleConfirmAdminOtp = async (e) => {
+    e.preventDefault();
+    if (!adminOtpChallenge) return;
+    setAuthFeedback(null);
+
+    const typed = adminOtpInput.replace(/\D/g, '');
+    if (typed.length !== 6) {
+      setAuthFeedback({ type: 'error', title: 'Código incompleto', text: 'Digite os 6 dígitos enviados para o seu e-mail.' });
+      return;
+    }
+    if (Date.now() > adminOtpChallenge.expiresAt) {
+      setAuthFeedback({ type: 'error', title: 'Código expirado', text: 'Este código venceu após 10 minutos. Clique em "Reenviar código".' });
+      return;
+    }
+    if (adminOtpChallenge.attempts >= 5) {
+      setAuthFeedback({ type: 'error', title: 'Limite de tentativas excedido', text: 'Clique em "Reenviar código" para gerar um novo código.' });
+      return;
+    }
+    if (typed !== adminOtpChallenge.code) {
+      const nextAttempts = adminOtpChallenge.attempts + 1;
+      setAdminOtpChallenge(prev => ({ ...prev, attempts: nextAttempts }));
+      setAuthFeedback({
+        type: 'error',
+        title: 'Código incorreto',
+        text: `O código digitado não confere. Tentativas restantes: ${Math.max(0, 5 - nextAttempts)}.`
+      });
+      return;
+    }
+
+    const p = adminOtpChallenge.pendingData;
+    setIsLoggingIn(true);
+    try {
+      await createUserWithEmailAndPassword(auth, p.email, p.password);
+
+      const userRefCheck = doc(db, 'users', p.email);
+      let userSnapCheck;
+      try {
+        userSnapCheck = await getDoc(userRefCheck);
+      } catch (dbErr) {
+        console.error(dbErr);
+      }
+
+      if (userSnapCheck && userSnapCheck.exists()) {
+        setAuthFeedback({ type: 'error', title: 'Conta já existente', text: 'Este e-mail já está vinculado a outro cadastro.' });
+        setIsLoggingIn(false);
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const userDoc = {
+        name: p.name,
+        email: p.email,
+        company: p.company,
+        companyEmail: p.companyEmail,
+        companyCnpj: p.companyCnpj,
+        role: p.isNewCompany ? 'Administrador' : p.role,
+        approved: p.isNewCompany ? true : false,
+        emailVerifiedByOtp: true,
+        emailVerifiedAt: nowIso,
+        phone: p.phone || '',
+        createdAt: nowIso
+      };
+      await setDoc(doc(db, 'users', p.email), userDoc);
+
+      if (p.companyCnpj && p.company) {
+        const compRef = doc(db, 'companies', p.companyCnpj.replace(/\D/g, ''));
+        await setDoc(compRef, {
+          name: p.company,
+          cnpj: p.companyCnpj,
+          createdAt: nowIso
+        }, { merge: true });
+      }
+
+      setAdminOtpChallenge(null);
+      setAdminOtpInput('');
+      setCurrentUser({ ...userDoc });
+    } catch (err) {
+      console.error('Erro cadastro pós-OTP Gestão:', err);
+      if (err.code === 'auth/email-already-in-use') {
+        setAuthFeedback({ type: 'error', title: 'E-mail já cadastrado', text: 'Este e-mail já está em uso. Volte para "Entrar" ou use "Esqueci minha senha".' });
+      } else if (err.code === 'auth/weak-password') {
+        setAuthFeedback({ type: 'error', title: 'Senha muito curta', text: 'A senha precisa ter no mínimo 6 caracteres.' });
+      } else {
+        setAuthFeedback({ type: 'error', title: 'Erro ao criar conta', text: err.message });
+      }
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setAuthFeedback(null);
@@ -990,119 +1150,72 @@ Tenha um dia incrível e cheio de alegrias!`);
       }
       
       if (loginData.name && loginData.company && loginData.companyCnpj && cleanEmail) {
+        if (!cleanPassword || cleanPassword.length < 6) {
+          setAuthFeedback({ type: 'error', title: 'Senha muito curta', text: 'Crie uma senha com no mínimo 6 caracteres.' });
+          return;
+        }
         setIsLoggingIn(true);
         try {
-            const cred = await createUserWithEmailAndPassword(auth, cleanEmail, cleanPassword);
-            try {
-              auth.languageCode = 'pt-BR';
-              await sendEmailVerification(cred.user);
-            } catch (vErr) {
-              console.warn('Falha ao disparar verificação de e-mail:', vErr);
-            }
-          } catch(err) {
-            if (err.code === 'auth/email-already-in-use') {
-               setAuthFeedback({ type: 'error', title: 'E-mail já cadastrado', text: 'Este e-mail já está em uso. Volte para "Entrar" ou use "Esqueci minha senha".' });
-            } else if (err.code === 'auth/weak-password') {
-               setAuthFeedback({ type: 'error', title: 'Senha muito curta', text: 'A senha precisa ter no mínimo 6 caracteres.' });
-            } else {
-               setAuthFeedback({ type: 'error', title: 'Erro ao criar conta', text: err.message });
-            }
-            setIsLoggingIn(false);
-            return;
-          }
-
-          // Agora que está logado, podemos ler o banco de dados sem erro de permissão
-          const userRefCheck = doc(db, 'users', cleanEmail);
-          let userSnapCheck;
+          // 1) Validação real de domínio/MX do e-mail antes de enviar o código
           try {
-              userSnapCheck = await getDoc(userRefCheck);
-          } catch(dbErr) {
-              console.error(dbErr);
-          }
-          
-          if (userSnapCheck && userSnapCheck.exists()) {
-            setAuthFeedback({ type: 'error', title: 'Conta já existente', text: 'Este e-mail já está vinculado a outro cadastro.' });
-            setIsLoggingIn(false);
-            return;
-          }
-
-        const isNewCompany = loginData.companySelect === 'NEW';
-        const userDoc = {
-            name: loginData.name.trim(),
-            email: cleanEmail,
-            
-            company: loginData.company.trim(),
-            companyEmail: (loginData.companyEmail || cleanEmail).trim().toLowerCase(),
-            companyCnpj: loginData.companyCnpj.trim(),
-            role: isNewCompany ? 'Administrador' : loginData.role,
-            approved: isNewCompany ? true : false,
-            phone: loginData.phone || '',
-            createdAt: new Date().toISOString()
-          };
-          await setDoc(doc(db, 'users', cleanEmail), userDoc);
-          
-          if (loginData.companyCnpj && loginData.company) {
-             const compRef = doc(db, 'companies', loginData.companyCnpj.replace(/\D/g, ''));
-             await setDoc(compRef, {
-                 name: loginData.company.trim(),
-                 cnpj: loginData.companyCnpj.trim(),
-                 createdAt: new Date().toISOString()
-             }, { merge: true });
-          }
-
-          setCurrentUser({...userDoc});
-          setIsLoggingIn(false);
-
-        try {
-          const sellerWelcomeHtml = `
-              <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #1F2937; max-width: 600px; margin: 0 auto; background: #ffffff; padding: 30px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); border-top: 5px solid #FF921C;">
-                <div style="text-align: center; margin-bottom: 25px;">
-                  <img src="https://meucontrole-hbe8.onrender.com/favicon.jpg" alt="Logo GESTE" style="width: 80px; height: 80px; border-radius: 16px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);" />
-                  <h1 style="color: #FF921C; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.5px;">GESTE</h1>
-                </div>
-                <p style="font-size: 16px; color: #374151;">Olá, <strong>${loginData.name}</strong>,</p>
-                <p style="font-size: 16px; line-height: 1.6; color: #4B5563;">É com muita alegria que damos as boas-vindas à GESTE! Estamos muito felizes por você ter nos escolhido para fazer parte da jornada de crescimento da sua empresa. 🚀</p>
-                <p style="font-size: 16px; line-height: 1.6; color: #4B5563;">Sabemos que gerenciar um negócio exige muito esforço. Por isso, criamos a GESTE para ser a sua parceira ideal, simplificando sua rotina para que você tenha tempo de focar no que realmente importa: <strong>vender e crescer</strong>.</p>
-                
-                <div style="background: #F3F4F6; padding: 20px; border-radius: 8px; margin: 25px 0;">
-                    <p style="font-size: 16px; margin-top: 0; font-weight: 600;">Com a nossa plataforma, você tem o controle total do seu negócio em um só lugar:</p>
-                    <ul style="font-size: 15px; line-height: 1.7; color: #374151; padding-left: 20px; margin-bottom: 0;">
-                      <li>📦 <strong>Gestão de Estoque Inteligente:</strong> Saiba exatamente o que entrou, o que saiu e o que está parado no seu estoque.</li>
-                      <li>💰 <strong>Controle Financeiro Descomplicado:</strong> Acompanhe suas finanças de perto, registrando todas as entradas, vendas e lucros com clareza.</li>
-                      <li>🛒 <strong>Sua Loja Virtual Integrada:</strong> Ao cadastrar sua empresa, você ganha automaticamente um site exclusivo! Uma plataforma completa onde seus clientes podem visualizar todos os seus produtos e fazer compras de forma rápida e segura.</li>
-                    </ul>
-                </div>
-
-                <p style="font-size: 16px; text-align: center; margin-top: 30px; font-weight: 600;">Que tal darmos o primeiro passo?</p>
-                
-                <div style="text-align: center; margin: 25px 0 35px 0;">
-                  <a href="https://meucontrole-hbe8.onrender.com" style="background-color: #FF921C; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; font-size: 16px; display: inline-block; box-shadow: 0 4px 6px rgba(255, 146, 28, 0.3);">Acessar Meu Painel GESTE</a>
-                </div>
-                
-                <hr style="border: none; border-top: 1px solid #E5E7EB; margin: 30px 0;" />
-                
-                <p style="font-size: 14px; color: #6B7280; text-align: center;">Se bater alguma dúvida ou precisar de ajuda para configurar sua loja, não se preocupe! Nossa equipe de suporte está sempre à disposição. É só responder a este e-mail.</p>
-                <p style="font-size: 16px; font-weight: bold; color: #1F2937; text-align: center; margin-top: 20px;">Desejamos muito sucesso e vendas incríveis!</p>
-              </div>
-            `;
-
-          await emailjs.send(
-            'service_n2k30o9',
-            'template_tht2nks',
-            {
-              to_email: loginData.email,
-              subject: '🎉 Bem-vindo(a) à GESTE! Prepare-se para transformar o seu negócio.',
-              html_message: sellerWelcomeHtml
-            },
-            {
-              publicKey: 'mNLHg4WMPI_KmzA8c'
+            const domRes = await fetch('https://cprodutos-controle.onrender.com/api/auth/check-email-domain', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: cleanEmail }),
+            });
+            const domData = await domRes.json();
+            if (!domRes.ok || domData.valid === false) {
+              setAuthFeedback({
+                type: 'error',
+                title: 'E-mail inválido ou inexistente',
+                text: domData.error || 'O domínio deste e-mail não foi encontrado. Verifique se digitou corretamente.'
+              });
+              setIsLoggingIn(false);
+              return;
             }
-          );
-        } catch (emailErr) {
-          console.error("Erro ao enviar email de boas-vindas (vendedor):", emailErr);
+          } catch (mxErr) {
+            console.warn('MX check fallback (Gestão):', mxErr);
+          }
+
+          // 2) Envia código OTP de 6 dígitos ANTES de criar conta no Firebase Auth/Firestore
+          const code = generateAdminOtp();
+          await sendAdminOtpEmail(cleanEmail, loginData.name.trim(), code);
+          setAdminOtpChallenge({
+            email: cleanEmail,
+            code,
+            expiresAt: Date.now() + 10 * 60 * 1000,
+            attempts: 0,
+            pendingData: {
+              name: loginData.name.trim(),
+              email: cleanEmail,
+              password: cleanPassword,
+              company: loginData.company.trim(),
+              companyEmail: (loginData.companyEmail || cleanEmail).trim().toLowerCase(),
+              companyCnpj: loginData.companyCnpj.trim(),
+              role: loginData.role,
+              isNewCompany: loginData.companySelect === 'NEW',
+              phone: loginData.phone || '',
+            }
+          });
+          setAdminOtpInput('');
+          setAdminOtpCooldown(60);
+          setAuthFeedback({
+            type: 'success',
+            title: 'Código de 6 dígitos enviado!',
+            text: `Enviamos um código de verificação para ${cleanEmail}. Digite o código abaixo para confirmar que o e-mail é seu e concluir o cadastro (verifique também a pasta Spam).`
+          });
+        } catch (err) {
+          console.error('Erro ao enviar OTP Gestão:', err);
+          setAuthFeedback({
+            type: 'error',
+            title: 'Não foi possível enviar o código',
+            text: 'Verifique se o e-mail está correto e sua conexão com a internet.'
+          });
+        } finally {
+          setIsLoggingIn(false);
         }
       } else {
-        alert("Por favor, preencha TODOS os campos, incluindo Nome Completo!");
+        setAuthFeedback({ type: 'error', title: 'Campos obrigatórios', text: 'Por favor, preencha TODOS os campos, incluindo Nome Completo, Empresa e CNPJ.' });
       }
     }
   };
@@ -1545,6 +1658,54 @@ Tenha um dia incrível e cheio de alegrias!`);
                   </div>
                 )}
 
+                {adminOtpChallenge ? (
+                  <form onSubmit={handleConfirmAdminOtp}>
+                    <div style={{ background: '#fff7ed', border: '1px solid rgba(255, 146, 28, 0.35)', borderRadius: '14px', padding: '1rem', marginBottom: '1.25rem', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.82rem', color: '#9a3412', fontWeight: 700, marginBottom: '0.25rem' }}>Verificação obrigatória de e-mail</div>
+                      <div style={{ fontSize: '0.84rem', color: '#475569' }}>
+                        Digite o código de <strong>6 dígitos</strong> enviado para:<br />
+                        <strong style={{ color: '#111827' }}>{adminOtpChallenge.email}</strong>
+                      </div>
+                    </div>
+
+                    <div className="form-group login-field">
+                      <label style={{ textAlign: 'center', display: 'block' }}>Código de 6 dígitos</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        autoFocus
+                        placeholder="000000"
+                        value={adminOtpInput}
+                        onChange={e => setAdminOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        style={{ textAlign: 'center', fontSize: '1.75rem', fontWeight: 800, letterSpacing: '0.45em', padding: '0.9rem' }}
+                      />
+                    </div>
+
+                    <button type="submit" disabled={isLoggingIn || adminOtpInput.length !== 6} className="btn-primary login-submit-btn">
+                      {isLoggingIn ? 'Confirmando...' : 'Confirmar Código e Criar Conta'}
+                    </button>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', gap: '0.5rem' }}>
+                      <button
+                        type="button"
+                        disabled={adminOtpCooldown > 0 || isLoggingIn}
+                        onClick={handleResendAdminOtp}
+                        style={{ background: 'none', border: 'none', color: adminOtpCooldown > 0 ? '#94a3b8' : 'var(--primary-color)', fontWeight: 600, fontSize: '0.84rem', cursor: adminOtpCooldown > 0 ? 'default' : 'pointer', padding: 0 }}
+                      >
+                        {adminOtpCooldown > 0 ? `Reenviar em ${adminOtpCooldown}s` : 'Reenviar código'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setAdminOtpChallenge(null); setAdminOtpInput(''); setAuthFeedback(null); }}
+                        style={{ background: 'none', border: 'none', color: '#64748b', fontWeight: 600, fontSize: '0.84rem', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+                      >
+                        Alterar e-mail
+                      </button>
+                    </div>
+                  </form>
+                ) : (
                 <form onSubmit={handleLogin}>
                   {loginMode === 'login' && (
                     <>
@@ -1743,9 +1904,10 @@ Tenha um dia incrível e cheio de alegrias!`);
                   </div>
                 )}
                 <button type="submit" disabled={isLoggingIn} className="btn-primary login-submit-btn">
-                  {isLoggingIn ? 'Aguarde...' : (loginMode === 'login' ? 'Entrar no Sistema' : 'Criar Conta')}
+                  {isLoggingIn ? 'Aguarde...' : (loginMode === 'login' ? 'Entrar no Sistema' : 'Enviar Código e Cadastrar')}
                 </button>
               </form>
+              )}
             </div>
             </div>
           </div>
