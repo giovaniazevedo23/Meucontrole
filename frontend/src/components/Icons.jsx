@@ -196,3 +196,22 @@ export const IconLayers = ({ size = 18, ...props }) => (
     <polyline points="2 12 12 17 22 12" />
   </svg>
 );
+
+export const IconLock = ({ size = 15, ...props }) => (
+  <svg {...defaultProps} width={size} height={size} {...props}>
+    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </svg>
+);
+
+export const IconCheck = ({ size = 15, ...props }) => (
+  <svg {...defaultProps} width={size} height={size} {...props}>
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
+export const IconSparkles = ({ size = 18, ...props }) => (
+  <svg {...defaultProps} width={size} height={size} {...props}>
+    <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" />
+  </svg>
+);

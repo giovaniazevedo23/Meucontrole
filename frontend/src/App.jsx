@@ -35,6 +35,9 @@ import {
   IconCamera,
   IconAlertTriangle,
   IconLayers,
+  IconLock,
+  IconCheck,
+  IconSparkles,
 } from './components/Icons';
 import AppInstallBanner, { isRunningInAndroidApp } from './components/AppInstallBanner';
 const maskCpfDisplay = (value) => {
@@ -46,6 +49,136 @@ const maskCpfDisplay = (value) => {
     return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
   }
   return str;
+};
+
+// Catálogo oficial dos 5 Pacotes de Upgrade GESTE
+const GESTE_PLANS = [
+  {
+    id: 'base',
+    order: 1,
+    name: 'GESTE Base',
+    tagline: 'O alicerce profissional do seu estoque',
+    audience: 'Pequenos comércios saindo da planilha',
+    licensePrice: 5000,
+    monthlyPrice: 149,
+    usersLimit: 'Até 2 usuários',
+    includesPrev: null,
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'perfil', 'planos', 'sistema', 'hub'],
+    features: [
+      'Cadastro completo de Produtos e SKUs',
+      'Controle de Estoque Atual (entradas e saídas rápidas)',
+      'Histórico detalhado de Movimentações',
+      'Alertas automáticos de Estoque Baixo e Crítico',
+      'Importação de produtos por Planilha (Excel/CSV)',
+      'Até 2 usuários conectados na conta',
+    ],
+  },
+  {
+    id: 'fluxo',
+    order: 2,
+    name: 'GESTE Fluxo',
+    tagline: 'Compras, reposição e inteligência de dados',
+    audience: 'Empresas focadas em reposição e custos',
+    licensePrice: 7500,
+    monthlyPrice: 249,
+    usersLimit: 'Até 5 usuários',
+    includesPrev: 'GESTE Base',
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'perfil', 'planos', 'sistema', 'hub'],
+    features: [
+      'Módulo de Compras e Reposição de Estoque',
+      'Relatórios e Indicadores (Curva ABC e Giro)',
+      'Gráficos mensais de Entradas vs. Saídas',
+      'Exportação profissional em Excel e PDF',
+      'Controle de Despesas operacionais',
+      'Até 5 usuários simultâneos',
+    ],
+  },
+  {
+    id: 'impulso',
+    order: 3,
+    name: 'GESTE Impulso',
+    tagline: 'Vendas, CRM, equipe e emissão fiscal',
+    audience: 'Operações com equipe comercial ativa',
+    licensePrice: 10500,
+    monthlyPrice: 399,
+    usersLimit: 'Até 10 usuários',
+    includesPrev: 'GESTE Fluxo',
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'perfil', 'planos', 'sistema', 'hub'],
+    features: [
+      'CRM completo com Funil de Vendas (Kanban)',
+      'Cadastro de Clientes com proteção LGPD e CPF mascarado',
+      'Emissão e histórico de NF-e / DANFE',
+      'Campanhas de Aniversariantes via WhatsApp',
+      'Controle de Equipe, Cargos (RBAC) e Aprovação de Acessos',
+      'Até 10 usuários simultâneos',
+    ],
+  },
+  {
+    id: 'vitrine',
+    order: 4,
+    name: 'GESTE Vitrine',
+    tagline: 'Sua loja online integrada ao estoque 24h',
+    audience: 'Lojas que querem vender pela internet',
+    badge: 'Mais Procurado',
+    licensePrice: 14500,
+    monthlyPrice: 599,
+    usersLimit: 'Até 20 usuários',
+    includesPrev: 'GESTE Impulso',
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
+    features: [
+      'Loja Online própria (GESTE Loja) sincronizada com o estoque',
+      'Carrinho inteligente, Cupons de Desconto e Ofertas Relâmpago',
+      'Checkout Online (PIX e Cartão em até 12x) + Recibo por e-mail',
+      'Pedidos Solicitados + Chat interno + Rastreio de entrega',
+      'Avaliações de produtos e vendedores na vitrine',
+      'Sincronização de conta do cliente na nuvem (multi-aparelho)',
+    ],
+  },
+  {
+    id: 'infinito',
+    order: 5,
+    name: 'GESTE Infinito',
+    tagline: 'Ecossistema completo + Apps Android + Push',
+    audience: 'Empresas prontas para escalar com app próprio',
+    badge: 'Completo',
+    licensePrice: 19900,
+    monthlyPrice: 899,
+    usersLimit: 'Usuários ilimitados',
+    includesPrev: 'GESTE Vitrine',
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
+    features: [
+      'Aplicativo Android nativo GESTE Gestão (.APK)',
+      'Aplicativo Android nativo GESTE Loja (.APK)',
+      'Notificações reais no celular (novos produtos, cupons e ofertas)',
+      'Identidade visual e domínio próprio da empresa',
+      'Usuários ilimitados + Backup em nuvem',
+      'Suporte Prioritário dedicado',
+    ],
+  },
+];
+
+const PLAN_COMPARISON_ROWS = [
+  { label: 'Cadastro de Produtos, Estoque e Movimentações', minOrder: 1 },
+  { label: 'Alertas de Estoque Baixo / Crítico + Importar Planilha', minOrder: 1 },
+  { label: 'Módulo de Compras e Reposição de Estoque', minOrder: 2 },
+  { label: 'Relatórios, Curva ABC, Gráficos e Exportar Excel/PDF', minOrder: 2 },
+  { label: 'CRM e Funil de Vendas (Kanban) + Clientes LGPD', minOrder: 3 },
+  { label: 'Emissão de NF-e / DANFE + Campanhas WhatsApp', minOrder: 3 },
+  { label: 'Gestão de Equipe, Cargos (RBAC) e Aprovações', minOrder: 3 },
+  { label: 'Loja Online (GESTE Loja) integrada ao estoque', minOrder: 4 },
+  { label: 'Cupons de Desconto, Ofertas Relâmpago e Checkout Online', minOrder: 4 },
+  { label: 'Pedidos Online, Chat interno, Rastreio e Avaliações', minOrder: 4 },
+  { label: 'Sincronização em nuvem (Carrinho, Favoritos e Histórico)', minOrder: 4 },
+  { label: 'Apps Android nativos (GESTE Gestão + GESTE Loja)', minOrder: 5 },
+  { label: 'Notificações Push no celular (mesmo com app fechado)', minOrder: 5 },
+  { label: 'Domínio próprio, Usuários ilimitados e Suporte Prioritário', minOrder: 5 },
+];
+
+const TAB_MIN_PLAN = {
+  compras: 'fluxo',
+  relatorios: 'fluxo',
+  crm: 'impulso',
+  pedidos: 'vitrine',
 };
 
 const getStatusDetails = (qty) => { const quantity = Number(qty);
@@ -347,6 +480,8 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [planBillingView, setPlanBillingView] = useState('license'); // 'license' | 'monthly'
+  const [isUpdatingPlan, setIsUpdatingPlan] = useState(false);
   const [tempProfile, setTempProfile] = useState({ name: '', role: '', company: '', companyCnpj: '' });
 
   // Dynamic Chart Data based on movements from Jan to Dec
@@ -2061,8 +2196,58 @@ Tenha um dia incrível e cheio de alegrias!`);
     ? { id: 'hub', title: 'Menu & Perfil', subtitle: 'Sua conta e módulos' }
     : activeTab === 'perfil'
       ? { id: 'perfil', title: 'Meu Perfil', subtitle: 'Dados pessoais, empresa e acesso' }
-      : (navTabs.find(t => t.id === activeTab) || navTabs[1]);
+      : activeTab === 'planos'
+        ? { id: 'planos', title: 'Planos & Upgrade', subtitle: 'Escolha o pacote ideal para o crescimento da sua empresa' }
+        : (navTabs.find(t => t.id === activeTab) || navTabs[1]);
   const insideApp = isRunningInAndroidApp();
+
+  // Pacote ativo da empresa (empresas existentes sem plano salvo entram no GESTE Infinito completo)
+  const activeCompanyRecord = companies.find(c =>
+    (c.cnpj || '').replace(/\D/g, '') === (currentUser.companyCnpj || currentUser.cnpj || '').replace(/\D/g, '')
+  );
+  const currentPlanId = activeCompanyRecord?.plan || currentUser.plan || 'infinito';
+  const currentPlanObj = GESTE_PLANS.find(p => p.id === currentPlanId) || GESTE_PLANS[GESTE_PLANS.length - 1];
+  const isTabLocked = (tabId) => !currentPlanObj.allowedTabs.includes(tabId);
+  const getRequiredPlanForTab = (tabId) => {
+    const reqId = TAB_MIN_PLAN[tabId] || 'infinito';
+    return GESTE_PLANS.find(p => p.id === reqId) || GESTE_PLANS[GESTE_PLANS.length - 1];
+  };
+
+  const handleRequestPlanUpgrade = (targetPlan) => {
+    const priceLabel = planBillingView === 'monthly'
+      ? `R$ ${targetPlan.monthlyPrice.toLocaleString('pt-BR')}/mês`
+      : `R$ ${targetPlan.licensePrice.toLocaleString('pt-BR')} (Licença Completa)`;
+    const msg = `Olá! Tenho interesse em fazer upgrade da empresa *${currentUser.company || 'Minha Empresa'}* (CNPJ: ${currentUser.companyCnpj || currentUser.cnpj || 'não informado'}) do plano *${currentPlanObj.name}* para o pacote *${targetPlan.name}* (${priceLabel}).`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  const handleAdminChangeCompanyPlan = async (newPlanId) => {
+    if (!isAdmin) return;
+    setIsUpdatingPlan(true);
+    try {
+      const targetDocId = activeCompanyRecord?.id || (currentUser.companyCnpj || currentUser.cnpj || '').replace(/\D/g, '');
+      if (targetDocId) {
+        await setDoc(doc(db, 'companies', targetDocId), {
+          plan: newPlanId,
+          planUpdatedAt: new Date().toISOString(),
+          name: activeCompanyRecord?.name || currentUser.company || 'Empresa',
+          cnpj: activeCompanyRecord?.cnpj || currentUser.companyCnpj || currentUser.cnpj || '',
+        }, { merge: true });
+      }
+      const cleanEmail = (currentUser.email || '').trim().toLowerCase();
+      if (cleanEmail) {
+        await setDoc(doc(db, 'users', cleanEmail), { plan: newPlanId }, { merge: true });
+      }
+      const nextUser = { ...currentUser, plan: newPlanId };
+      setCurrentUser(nextUser);
+      try { localStorage.setItem('controle_user', JSON.stringify(nextUser)); } catch {}
+    } catch (err) {
+      console.error('Erro ao alterar plano:', err);
+      alert('Não foi possível alterar o plano da empresa. Tente novamente.');
+    } finally {
+      setIsUpdatingPlan(false);
+    }
+  };
 
   const syncTempProfileFromUser = () => {
     setTempProfile({
@@ -2141,7 +2326,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     },
     {
       label: 'Conta & Sistema',
-      items: ['perfil', 'sistema']
+      items: ['planos', 'perfil', 'sistema']
     }
   ];
 
@@ -2232,6 +2417,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             <nav className="mobile-sidebar-nav">
               {navTabs.map(({ id, title, Icon, hasBadge }) => {
                 const isActive = activeTab === id;
+                const locked = isTabLocked(id);
                 return (
                   <button
                     key={id}
@@ -2244,10 +2430,22 @@ Tenha um dia incrível e cheio de alegrias!`);
                   >
                     <Icon size={19} className="mobile-sidebar-icon" />
                     <span className="mobile-sidebar-label">{title}</span>
-                    {hasBadge && <span className="mobile-sidebar-dot" />}
+                    {locked && <IconLock size={14} style={{ opacity: 0.6 }} />}
+                    {!locked && hasBadge && <span className="mobile-sidebar-dot" />}
                   </button>
                 );
               })}
+              <button
+                type="button"
+                className={`mobile-sidebar-item ${activeTab === 'planos' ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveTab('planos');
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <IconSparkles size={19} className="mobile-sidebar-icon" />
+                <span className="mobile-sidebar-label">Planos & Upgrade</span>
+              </button>
             </nav>
 
             <div className="mobile-sidebar-footer">
@@ -2383,6 +2581,24 @@ Tenha um dia incrível e cheio de alegrias!`);
               <div key={group.label} className="desktop-sidebar-group">
                 <div className="desktop-sidebar-group-label">{group.label}</div>
                 {group.items.map((itemId) => {
+                  if (itemId === 'planos') {
+                    const isActive = activeTab === 'planos';
+                    return (
+                      <button
+                        key="planos"
+                        type="button"
+                        className={`desktop-sidebar-link upgrade-highlight ${isActive ? 'active' : ''}`}
+                        onClick={() => {
+                          setActiveTab('planos');
+                          setIsProfileMenuOpen(false);
+                        }}
+                      >
+                        <IconSparkles size={18} className="desktop-sidebar-link-icon" />
+                        <span className="desktop-sidebar-link-text">Planos & Upgrade</span>
+                        <span className="desktop-sidebar-plan-tag">{currentPlanObj.name.replace('GESTE ', '')}</span>
+                      </button>
+                    );
+                  }
                   if (itemId === 'perfil') {
                     const isActive = activeTab === 'perfil';
                     return (
@@ -2401,12 +2617,13 @@ Tenha um dia incrível e cheio de alegrias!`);
                   if (!tab) return null;
                   const TabIcon = tab.Icon;
                   const isActive = activeTab === tab.id;
+                  const locked = isTabLocked(tab.id);
                   const showSystemBadge = tab.id === 'sistema' && isAdmin && pendingApprovals.length > 0;
                   return (
                     <button
                       key={tab.id}
                       type="button"
-                      className={`desktop-sidebar-link ${isActive ? 'active' : ''}`}
+                      className={`desktop-sidebar-link ${isActive ? 'active' : ''} ${locked ? 'locked' : ''}`}
                       onClick={() => {
                         setActiveTab(tab.id);
                         setIsProfileMenuOpen(false);
@@ -2414,7 +2631,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                     >
                       <TabIcon size={18} className="desktop-sidebar-link-icon" />
                       <span className="desktop-sidebar-link-text">{tab.title}</span>
-                      {tab.hasBadge && <span className="desktop-sidebar-badge-dot" />}
+                      {locked && <IconLock size={14} className="desktop-sidebar-lock-icon" />}
+                      {!locked && tab.hasBadge && <span className="desktop-sidebar-badge-dot" />}
                       {showSystemBadge && (
                         <span className="desktop-sidebar-badge-count">{pendingApprovals.length}</span>
                       )}
@@ -2578,7 +2796,7 @@ Tenha um dia incrível e cheio de alegrias!`);
 
       <div className="desktop-workspace-body">
       {/* Faixa Unificada de Indicadores */}
-      {activeTab !== 'hub' && activeTab !== 'perfil' && (
+      {activeTab !== 'hub' && activeTab !== 'perfil' && activeTab !== 'planos' && (
       <div className="stats-container">
         <div className="stat-card glass-panel">
           <div className="stat-icon-badge orange" aria-hidden="true">
@@ -2652,6 +2870,209 @@ Tenha um dia incrível e cheio de alegrias!`);
             </button>
           ))}
         </nav>
+
+        {/* Tela Dedicada de Planos & Upgrade (5 Pacotes GESTE) */}
+        {activeTab === 'planos' && (
+          <div className="plans-page">
+            <div className="plans-hero-card">
+              <div className="plans-hero-left">
+                <span className="plans-current-badge">
+                  <IconSparkles size={14} /> Plano ativo: {currentPlanObj.name}
+                </span>
+                <h2>Escale sua operação no ritmo da sua empresa</h2>
+                <p>
+                  Comece com controle total do seu estoque e desbloqueie compras, BI, CRM, loja online e aplicativos Android conforme sua operação cresce.
+                </p>
+              </div>
+              <div className="plans-billing-toggle" role="tablist" aria-label="Modalidade de pagamento">
+                <button
+                  type="button"
+                  className={planBillingView === 'license' ? 'active' : ''}
+                  onClick={() => setPlanBillingView('license')}
+                >
+                  Licença Completa
+                </button>
+                <button
+                  type="button"
+                  className={planBillingView === 'monthly' ? 'active' : ''}
+                  onClick={() => setPlanBillingView('monthly')}
+                >
+                  Plano Mensal (SaaS)
+                </button>
+              </div>
+            </div>
+
+            {/* Grade dos 5 Pacotes */}
+            <div className="plans-grid">
+              {GESTE_PLANS.map((plan) => {
+                const isCurrent = plan.id === currentPlanObj.id;
+                const isHigher = plan.order > currentPlanObj.order;
+                const displayPrice = planBillingView === 'monthly' ? plan.monthlyPrice : plan.licensePrice;
+
+                return (
+                  <div
+                    key={plan.id}
+                    className={`plan-card ${plan.badge === 'Mais Procurado' ? 'featured' : ''} ${plan.id === 'infinito' ? 'ultimate' : ''} ${isCurrent ? 'current' : ''}`}
+                  >
+                    <div className="plan-card-top">
+                      <div className="plan-card-header-row">
+                        <span className="plan-step-pill">Pacote {plan.order}</span>
+                        {plan.badge && (
+                          <span className={`plan-highlight-badge ${plan.id === 'infinito' ? 'dark' : ''}`}>
+                            {plan.badge}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="plan-name">{plan.name}</h3>
+                      <p className="plan-tagline">{plan.tagline}</p>
+
+                      <div className="plan-price-block">
+                        <span className="plan-currency">R$</span>
+                        <span className="plan-amount">{displayPrice.toLocaleString('pt-BR')}</span>
+                        <span className="plan-period">
+                          {planBillingView === 'monthly' ? '/mês' : ' implantação'}
+                        </span>
+                      </div>
+                      <div className="plan-alt-price">
+                        {planBillingView === 'monthly'
+                          ? `Ou licença completa por R$ ${plan.licensePrice.toLocaleString('pt-BR')}`
+                          : `Ou assinatura mensal de R$ ${plan.monthlyPrice.toLocaleString('pt-BR')}/mês`}
+                      </div>
+                    </div>
+
+                    <div className="plan-card-body">
+                      {plan.includesPrev && (
+                        <div className="plan-inherits-pill">
+                          Tudo do <strong>{plan.includesPrev}</strong> +
+                        </div>
+                      )}
+                      <ul className="plan-features-list">
+                        {plan.features.map((feat, idx) => (
+                          <li key={idx}>
+                            <span className="plan-check-icon"><IconCheck size={13} /></span>
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="plan-card-footer">
+                      {isCurrent ? (
+                        <button type="button" className="plan-cta-btn current" disabled>
+                          Plano Atual da Empresa
+                        </button>
+                      ) : isHigher ? (
+                        <button
+                          type="button"
+                          className={`plan-cta-btn ${plan.badge === 'Mais Procurado' || plan.id === 'infinito' ? 'primary' : 'outline'}`}
+                          onClick={() => handleRequestPlanUpgrade(plan)}
+                        >
+                          Fazer Upgrade para {plan.name.replace('GESTE ', '')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="plan-cta-btn muted"
+                          onClick={() => handleRequestPlanUpgrade(plan)}
+                        >
+                          Consultar {plan.name.replace('GESTE ', '')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Matriz Comparativa Completa */}
+            <div className="plans-comparison-card">
+              <div className="plans-comparison-header">
+                <h3>Comparativo Completo de Recursos</h3>
+                <p>Veja exatamente o que cada pacote desbloqueia na sua plataforma GESTE.</p>
+              </div>
+              <div className="table-container" style={{ boxShadow: 'none', borderRadius: 0 }}>
+                <table className="plans-compare-table">
+                  <thead>
+                    <tr>
+                      <th>Recurso / Módulo</th>
+                      {GESTE_PLANS.map(p => (
+                        <th key={p.id} style={{ textAlign: 'center' }}>
+                          <div style={{ fontWeight: 700, color: p.id === currentPlanObj.id ? '#FF921C' : '#0f172a' }}>
+                            {p.name.replace('GESTE ', '')}
+                          </div>
+                          <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#64748b', textTransform: 'none' }}>
+                            R$ {(planBillingView === 'monthly' ? p.monthlyPrice : p.licensePrice).toLocaleString('pt-BR')}
+                            {planBillingView === 'monthly' ? '/mês' : ''}
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {PLAN_COMPARISON_ROWS.map((row, idx) => (
+                      <tr key={idx}>
+                        <td style={{ fontWeight: 500, color: '#1e293b' }}>{row.label}</td>
+                        {GESTE_PLANS.map(p => (
+                          <td key={p.id} style={{ textAlign: 'center' }}>
+                            {p.order >= row.minOrder ? (
+                              <span className="plan-matrix-yes" aria-label="Incluso">
+                                <IconCheck size={14} />
+                              </span>
+                            ) : (
+                              <span className="plan-matrix-no" aria-label="Não incluso">—</span>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tela de Bloqueio de Upgrade quando o módulo exige um pacote superior */}
+        {isTabLocked(activeTab) && (() => {
+          const reqPlan = getRequiredPlanForTab(activeTab);
+          return (
+            <div className="plan-lock-gate">
+              <div className="plan-lock-icon-wrap">
+                <IconLock size={28} />
+              </div>
+              <span className="plan-lock-pill">Disponível a partir do {reqPlan.name}</span>
+              <h2>Desbloqueie o módulo {activeTabInfo.title}</h2>
+              <p>
+                Sua empresa está atualmente no pacote <strong>{currentPlanObj.name}</strong>. Faça o upgrade para o <strong>{reqPlan.name}</strong> e libere este módulo e muito mais na hora:
+              </p>
+              <ul className="plan-lock-features">
+                {reqPlan.features.map((f, i) => (
+                  <li key={i}>
+                    <span className="plan-check-icon"><IconCheck size={13} /></span>
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="plan-lock-actions">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => handleRequestPlanUpgrade(reqPlan)}
+                >
+                  <IconSparkles size={16} /> Solicitar Upgrade ({reqPlan.name})
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setActiveTab('planos')}
+                >
+                  Comparar todos os 5 pacotes
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {activeTab === 'perfil' && (
           <div className="profile-page-grid">
@@ -2868,6 +3289,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 { id: 'relatorios', title: 'Relatórios', sub: 'Curva ABC e giro', Icon: IconTrendingUp },
                 { id: 'compras', title: 'Compras', sub: 'Fornecedores', Icon: IconShoppingBag },
                 { id: 'pedidos', title: 'Pedidos', sub: 'Vitrine online', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
+                { id: 'planos', title: 'Planos', sub: currentPlanObj.name.replace('GESTE ', ''), Icon: IconSparkles },
                 { id: 'sistema', title: 'Sistema', sub: 'Busca e registros', Icon: IconSettings },
               ].map(({ id, title, sub, Icon, hasBadge }) => (
                 <button
@@ -2930,7 +3352,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         )}
 
-        {activeTab === 'pedidos' && (
+        {activeTab === 'pedidos' && !isTabLocked('pedidos') && (
           <>
             <div className="toolbar glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Pedidos Solicitados (Vitrine)</h2>
@@ -3407,7 +3829,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         )}
 
-        {activeTab === 'relatorios' && (() => {
+        {activeTab === 'relatorios' && !isTabLocked('relatorios') && (() => {
           // Calculate ABC Curve data
           const totalInventoryValue = items.reduce((sum, item) => sum + ((item.quantity || 0) * item.price), 0);
           let accumulatedValue = 0;
@@ -3618,7 +4040,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           );
         })()}
 
-        {activeTab === 'compras' && (
+        {activeTab === 'compras' && !isTabLocked('compras') && (
           <>
             <div className="toolbar glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Gestão de Compras (Fornecedores)</h2>
@@ -3662,7 +4084,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           </>
         )}
 
-        {activeTab === 'crm' && (
+        {activeTab === 'crm' && !isTabLocked('crm') && (
           <>
             <div className="toolbar glass-panel crm-toolbar" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div className="crm-toolbar-left">
@@ -4281,6 +4703,56 @@ Tenha um dia incrível e cheio de alegrias!`);
 
         {activeTab === 'sistema' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            {/* Gestão de Pacote / Licença da Empresa — exclusivo Administrador */}
+            {isAdmin && (
+              <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.9rem' }}>
+                  <div>
+                    <h3 style={{ margin: 0, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <IconSparkles size={18} style={{ color: '#FF921C' }} /> Pacote & Licença da Empresa
+                    </h3>
+                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                      Plano ativo para <strong>{currentUser.company}</strong>: <strong>{currentPlanObj.name}</strong>. Alterne abaixo para liberar upgrades ou demonstrar cada pacote.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ padding: '0.45rem 0.9rem', fontSize: '0.8rem' }}
+                    onClick={() => setActiveTab('planos')}
+                  >
+                    Ver Comparativo
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+                  {GESTE_PLANS.map(p => {
+                    const selected = p.id === currentPlanObj.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={isUpdatingPlan || selected}
+                        onClick={() => handleAdminChangeCompanyPlan(p.id)}
+                        style={{
+                          padding: '0.55rem 0.9rem',
+                          borderRadius: '10px',
+                          border: selected ? '2px solid #FF921C' : '1px solid #e2e8f0',
+                          background: selected ? '#fff7ed' : '#ffffff',
+                          color: selected ? '#c2410c' : '#334155',
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          cursor: selected ? 'default' : 'pointer',
+                        }}
+                      >
+                        {p.order}. {p.name} (R$ {p.licensePrice.toLocaleString('pt-BR')})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Painel de Equipe, Cargos (RBAC) e Aprovações — exclusivo Administrador */}
             {isAdmin && (
               <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
