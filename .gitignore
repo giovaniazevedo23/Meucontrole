@@ -1,0 +1,22 @@
+# Dependências e builds
+node_modules/
+dist/
+build/
+
+# Variáveis de ambiente e chaves sensíveis
+.env
+.env.*
+*.jks
+*.keystore
+android-apps/geste-release.jks
+android-apps/apks/
+android-apps/*/build/
+
+# Logs e arquivos temporários
+*.log
+.DS_Store
+Thumbs.db
+temp_*
+patch_*.cjs
+fix_*.cjs
+scratch/
