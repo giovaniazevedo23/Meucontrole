@@ -153,16 +153,14 @@ const slugifyStoreName = (raw) => {
     .slice(0, 36);
 };
 
-// Detecta loja/empresa automaticamente por subdomínio (ex: minhaloja.geste.com.br), caminho (/empresa/slug) ou query (?empresa=slug)
+// Detecta loja/empresa automaticamente por subdomínio (ex: minhaloja.geste.app.br), caminho (/empresa/slug) ou query (?empresa=slug)
 const extractTenantSlugFromLocation = () => {
   if (typeof window === 'undefined') return '';
   try {
     const host = (window.location.hostname || '').toLowerCase();
-    const parts = host.split('.').filter(Boolean);
-    const isHostedPlatform = host.endsWith('onrender.com') || host.endsWith('firebaseapp.com') || host.endsWith('web.app') || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host);
-    if (!isHostedPlatform && parts.length >= 3) {
-      const sub = parts[0];
-      if (sub && !['www', 'app', 'gestao', 'loja', 'admin'].includes(sub)) {
+    if (host.endsWith('.geste.app.br')) {
+      const sub = host.slice(0, -'.geste.app.br'.length);
+      if (sub && !sub.includes('.') && !['www', 'painel', 'app', 'gestao', 'loja', 'admin'].includes(sub)) {
         sessionStorage.setItem('geste_locked_tenant', sub);
         return sub;
       }
@@ -426,7 +424,7 @@ function App() {
     if (!planPixPayment || !planPixPayment.id || !currentUser) return;
     const intervalId = setInterval(async () => {
       try {
-        const res = await fetch(`https://geste.onrender.com/mp-api/v1/payments/${planPixPayment.id}`);
+        const res = await fetch(`https://geste.app.br/mp-api/v1/payments/${planPixPayment.id}`);
         const data = await res.json().catch(() => ({}));
         if (data.status === 'approved') {
           clearInterval(intervalId);
@@ -487,7 +485,7 @@ function App() {
 
     (async () => {
       try {
-        const res = await fetch('https://geste.onrender.com/api/infinitepay/check-payment', {
+        const res = await fetch('https://geste.app.br/api/infinitepay/check-payment', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -625,7 +623,7 @@ Para deixar o seu aniversário ainda mais especial, preparamos um presente exclu
 Aproveite, pois ele é válido por tempo limitado!
 
 Clique no link abaixo para escolher o seu presente:
-🌐 https://geste.onrender.com/
+🌐 https://geste.app.br/
 
 Tenha um dia incrível e cheio de alegrias!`);
   const [birthdayDiscount, setBirthdayDiscount] = useState(25);
@@ -960,7 +958,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       let serverMsg = '';
 
       try {
-        const res = await fetch('https://geste.onrender.com/api/admin/update-customer-email', {
+        const res = await fetch('https://geste.app.br/api/admin/update-customer-email', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1791,7 +1789,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     const resetHtml = `
       <div style="font-family: 'Segoe UI', Arial, sans-serif; color: #1F2937; max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #E5E7EB; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);">
         <div style="background: linear-gradient(135deg, #FF921C 0%, #ECA427 100%); padding: 28px 24px; text-align: center; color: #ffffff;">
-          <img src="https://meucontrole-hbe8.onrender.com/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 16px; border: 3px solid rgba(255,255,255,0.85); margin-bottom: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+          <img src="https://painel.geste.app.br/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 16px; border: 3px solid rgba(255,255,255,0.85); margin-bottom: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
           <h1 style="margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -0.01em;">${appTitle}</h1>
           <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.95;">Redefinição Segura de Senha</p>
         </div>
@@ -1909,7 +1907,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           oobCode: '',
           email: targetEmail,
           errorMsg: '',
-          successMsg: `Sua nova senha foi salva! Esta conta (${targetEmail}) é de cliente da GESTE Loja (geste.onrender.com).`,
+          successMsg: `Sua nova senha foi salva! Esta conta (${targetEmail}) é de cliente da GESTE Loja (geste.app.br).`,
         });
       } else {
         setLoginData(prev => ({ ...prev, email: targetEmail, password: '' }));
@@ -1956,7 +1954,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       try {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 6000);
-        const res = await fetch('https://geste.onrender.com/api/auth/request-password-reset', {
+        const res = await fetch('https://geste.app.br/api/auth/request-password-reset', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: cleanEmail, appOrigin: window.location.origin }),
@@ -2027,7 +2025,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     const otpHtml = `
       <div style="font-family: 'Segoe UI', Arial, sans-serif; color: #1F2937; max-width: 560px; margin: 0 auto; background: #ffffff; padding: 32px; border-radius: 14px; border-top: 5px solid #FF921C; box-shadow: 0 8px 24px rgba(0,0,0,0.08);">
         <div style="text-align: center; margin-bottom: 24px;">
-          <img src="https://meucontrole-hbe8.onrender.com/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 14px; margin-bottom: 10px;" />
+          <img src="https://painel.geste.app.br/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 14px; margin-bottom: 10px;" />
           <h1 style="color: #FF921C; margin: 0; font-size: 24px; font-weight: 800;">GESTE Gestão</h1>
           <p style="color: #64748B; font-size: 13px; margin: 4px 0 0;">Confirmação de E-mail Empresarial</p>
         </div>
@@ -2261,13 +2259,13 @@ Tenha um dia incrível e cheio de alegrias!`);
           setAuthFeedback({
             type: 'error',
             title: 'Conta cadastrada na GESTE Loja (Cliente)',
-            text: `Sua senha está correta! Porém, o e-mail "${cleanEmail}" está cadastrado como cliente da loja online (geste.onrender.com), não como equipe no GESTE Gestão. Para usar o painel de gestão, crie um perfil na aba "Cadastrar".`
+            text: `Sua senha está correta! Porém, o e-mail "${cleanEmail}" está cadastrado como cliente da loja online (geste.app.br), não como equipe no GESTE Gestão. Para usar o painel de gestão, crie um perfil na aba "Cadastrar".`
           });
         } else {
           setAuthFeedback({
             type: 'error',
             title: 'Perfil de empresa não encontrado',
-            text: `Sua senha foi validada com sucesso para "${cleanEmail}", mas não existe um perfil de empresa/vendedor vinculado a este e-mail no GESTE Gestão. Se você for cliente da loja, acesse https://geste.onrender.com/.`
+            text: `Sua senha foi validada com sucesso para "${cleanEmail}", mas não existe um perfil de empresa/vendedor vinculado a este e-mail no GESTE Gestão. Se você for cliente da loja, acesse https://geste.app.br/.`
           });
         }
       } catch (error) {
@@ -2297,7 +2295,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           try {
             const mxController = new AbortController();
             const mxTimer = setTimeout(() => mxController.abort(), 4500);
-            const domRes = await fetch('https://geste.onrender.com/api/auth/check-email-domain', {
+            const domRes = await fetch('https://geste.app.br/api/auth/check-email-domain', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ email: cleanEmail }),
@@ -3039,8 +3037,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                             })}
                           />
                           <div style={{ marginTop: '0.45rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.75rem', fontSize: '0.75rem', color: '#475569', lineHeight: 1.5 }}>
-                            <div>Link da Loja (Instagram/Bio): <strong style={{ color: '#c2410c' }}>geste.onrender.com/loja/{loginData.companySlug || 'sua-loja'}</strong></div>
-                            <div>Subdomínio dedicado: <strong style={{ color: '#0f172a' }}>{loginData.companySlug || 'sua-loja'}.geste.com.br</strong></div>
+                            <div>Link da Loja (Instagram/Bio): <strong style={{ color: '#c2410c' }}>geste.app.br/loja/{loginData.companySlug || 'sua-loja'}</strong></div>
+                            <div>Subdomínio dedicado: <strong style={{ color: '#0f172a' }}>{loginData.companySlug || 'sua-loja'}.geste.app.br</strong></div>
                           </div>
                         </div>
                         <div className="form-group" style={{ marginBottom: '1.5rem' }}>
@@ -3372,7 +3370,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       const firstName = parts[0] || 'Cliente';
       const lastName = parts.slice(1).join(' ') || 'GESTE';
 
-      const res = await fetch('https://geste.onrender.com/mp-api/v1/payments', {
+      const res = await fetch('https://geste.app.br/mp-api/v1/payments', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -6212,9 +6210,9 @@ Tenha um dia incrível e cheio de alegrias!`);
             {/* Links Exclusivos & Subdomínio da Loja — exclusivo Administrador */}
             {isAdmin && (() => {
               const currentSlug = effectiveCompanySlug || 'minha-loja';
-              const storeDirectUrl = `https://geste.onrender.com/loja/${currentSlug}`;
-              const teamDirectUrl = `https://meucontrole-hbe8.onrender.com/?empresa=${currentSlug}`;
-              const customSubdomain = `${currentSlug}.geste.com.br`;
+              const storeDirectUrl = `https://geste.app.br/loja/${currentSlug}`;
+              const teamDirectUrl = `https://painel.geste.app.br/?empresa=${currentSlug}`;
+              const customSubdomain = `${currentSlug}.geste.app.br`;
               return (
                 <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.85rem' }}>
@@ -6243,7 +6241,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                         style={{ flex: 1, border: 'none', background: 'transparent', padding: '0.6rem 0.85rem', fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', outline: 'none' }}
                       />
                       <span style={{ padding: '0.6rem 0.8rem', background: '#f1f5f9', borderLeft: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
-                        .geste.com.br
+                        .geste.app.br
                       </span>
                     </div>
                     <button

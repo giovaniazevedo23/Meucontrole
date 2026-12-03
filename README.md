@@ -45,12 +45,12 @@ AWS CONTROLE DE ESTOQUE/
 
 ## Ambientes em Produção
 
-| Módulo | Repositório GitHub | URL em Produção |
+| Módulo | Repositório GitHub | URL Oficial em Produção |
 | :--- | :--- | :--- |
-| **GESTE Gestão** (`frontend/`) | `giovaniazevedo23/Meucontrole` | https://meucontrole-hbe8.onrender.com |
-| **GESTE Loja + API** (`cPRODUTOS-CONTROLE/`) | `giovaniazevedo23/cPRODUTOS-CONTROLE` | https://geste.onrender.com |
-| **APK GESTE Gestão** | `frontend/public/GESTE-Gestao.apk` | https://meucontrole-hbe8.onrender.com/GESTE-Gestao.apk |
-| **APK GESTE Loja** | `cPRODUTOS-CONTROLE/public/GESTE-Loja.apk` | https://geste.onrender.com/GESTE-Loja.apk |
+| **GESTE Gestão** (`frontend/`) | `giovaniazevedo23/Meucontrole` | https://painel.geste.app.br |
+| **GESTE Loja + API** (`cPRODUTOS-CONTROLE/`) | `giovaniazevedo23/cPRODUTOS-CONTROLE` | https://geste.app.br |
+| **APK GESTE Gestão (v1.3.0)** | `frontend/public/GESTE-Gestao.apk` | https://painel.geste.app.br/GESTE-Gestao.apk |
+| **APK GESTE Loja (v1.3.0)** | `cPRODUTOS-CONTROLE/public/GESTE-Loja.apk` | https://geste.app.br/GESTE-Loja.apk |
 
 ---
 
