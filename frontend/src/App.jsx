@@ -142,6 +142,49 @@ const makePasswordHint = (pwd) => {
   return `${s.slice(0, 2)}${'*'.repeat(Math.max(6, s.length - 2))}`;
 };
 
+// Gera identificador limpo (slug) para subdomínio e link exclusivo da loja/empresa
+const slugifyStoreName = (raw) => {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36);
+};
+
+// Detecta loja/empresa automaticamente por subdomínio (ex: minhaloja.geste.com.br), caminho (/empresa/slug) ou query (?empresa=slug)
+const extractTenantSlugFromLocation = () => {
+  if (typeof window === 'undefined') return '';
+  try {
+    const host = (window.location.hostname || '').toLowerCase();
+    const parts = host.split('.').filter(Boolean);
+    const isHostedPlatform = host.endsWith('onrender.com') || host.endsWith('firebaseapp.com') || host.endsWith('web.app') || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host);
+    if (!isHostedPlatform && parts.length >= 3) {
+      const sub = parts[0];
+      if (sub && !['www', 'app', 'gestao', 'loja', 'admin'].includes(sub)) {
+        sessionStorage.setItem('geste_locked_tenant', sub);
+        return sub;
+      }
+    }
+    const pathMatch = (window.location.pathname || '').match(/^\/(?:empresa|loja)\/([a-zA-Z0-9_-]+)/i);
+    if (pathMatch && pathMatch[1]) {
+      const found = pathMatch[1].toLowerCase();
+      sessionStorage.setItem('geste_locked_tenant', found);
+      return found;
+    }
+    const qs = new URLSearchParams(window.location.search);
+    const qParam = (qs.get('empresa') || qs.get('loja') || qs.get('store') || '').trim().toLowerCase();
+    if (qParam) {
+      sessionStorage.setItem('geste_locked_tenant', qParam);
+      return qParam;
+    }
+    return (sessionStorage.getItem('geste_locked_tenant') || '').trim().toLowerCase();
+  } catch {
+    return '';
+  }
+};
+
 // Catálogo oficial dos 5 Pacotes de Upgrade GESTE (30 dias grátis no cadastro!)
 const GESTE_PLANS = [
   {
@@ -646,6 +689,92 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [newCompany, setNewCompany] = useState({ name: '', cnpj: '' });
   const isAdmin = currentUser?.role === 'Administrador';
   const pendingApprovals = teamUsers.filter(u => u.approved === false);
+
+  // Subdomínio / Link Exclusivo Multi-Tenant da Empresa
+  const [urlTenantSlug] = useState(() => extractTenantSlugFromLocation());
+  const [storeSlugDraft, setStoreSlugDraft] = useState('');
+  const [isSavingSlug, setIsSavingSlug] = useState(false);
+  const [copiedLinkMsg, setCopiedLinkMsg] = useState('');
+
+  const resolvedCompanyFromUrl = (() => {
+    if (!urlTenantSlug || !companies || companies.length === 0) return null;
+    const cleanDigits = urlTenantSlug.replace(/\D/g, '');
+    return companies.find(c =>
+      (c.slug && c.slug.toLowerCase() === urlTenantSlug) ||
+      slugifyStoreName(c.name) === urlTenantSlug ||
+      (cleanDigits && (c.cnpj || '').replace(/\D/g, '') === cleanDigits) ||
+      (c.id || '').toLowerCase() === urlTenantSlug
+    ) || null;
+  })();
+
+  const tenantCompanyRecord = companies.find(c =>
+    (c.cnpj || '').replace(/\D/g, '') === (currentUser?.companyCnpj || '').replace(/\D/g, '')
+  ) || null;
+  const effectiveCompanySlug = tenantCompanyRecord?.slug || slugifyStoreName(tenantCompanyRecord?.name || currentUser?.company || '') || (currentUser?.companyCnpj || '').replace(/\D/g, '');
+
+  // Trava automaticamente o cadastro na empresa quando o vendedor abre o link exclusivo (?empresa=slug ou subdomínio)
+  useEffect(() => {
+    if (resolvedCompanyFromUrl) {
+      setLoginData(prev => ({
+        ...prev,
+        companySelect: resolvedCompanyFromUrl.cnpj,
+        companyCnpj: resolvedCompanyFromUrl.cnpj,
+        company: resolvedCompanyFromUrl.name,
+        companyEmail: resolvedCompanyFromUrl.email || prev.companyEmail || '',
+        role: 'Vendedor',
+      }));
+    }
+  }, [resolvedCompanyFromUrl?.cnpj]);
+
+  useEffect(() => {
+    if (effectiveCompanySlug && !storeSlugDraft) {
+      setStoreSlugDraft(effectiveCompanySlug);
+    }
+  }, [effectiveCompanySlug]);
+
+  const handleSaveCompanySlug = async (e) => {
+    e.preventDefault();
+    if (!isAdmin || !currentUser?.companyCnpj) return;
+    const cleanSlug = slugifyStoreName(storeSlugDraft);
+    if (!cleanSlug || cleanSlug.length < 3) {
+      alert('Escolha um endereço com pelo menos 3 letras ou números (ex: minhaloja).');
+      return;
+    }
+    const myDigits = currentUser.companyCnpj.replace(/\D/g, '');
+    const conflict = companies.find(c =>
+      (c.cnpj || '').replace(/\D/g, '') !== myDigits &&
+      ((c.slug || '').toLowerCase() === cleanSlug || slugifyStoreName(c.name) === cleanSlug)
+    );
+    if (conflict) {
+      alert(`O endereço "${cleanSlug}" já está sendo usado por outra loja. Escolha outro nome.`);
+      return;
+    }
+    setIsSavingSlug(true);
+    try {
+      await setDoc(doc(db, 'companies', myDigits), {
+        slug: cleanSlug,
+        slugUpdatedAt: new Date().toISOString(),
+      }, { merge: true });
+      setStoreSlugDraft(cleanSlug);
+      setCopiedLinkMsg('Endereço exclusivo salvo com sucesso!');
+      setTimeout(() => setCopiedLinkMsg(''), 3500);
+    } catch (err) {
+      console.error(err);
+      alert('Não foi possível salvar o endereço agora.');
+    } finally {
+      setIsSavingSlug(false);
+    }
+  };
+
+  const handleCopyExclusiveLink = (url, label) => {
+    try {
+      navigator.clipboard?.writeText(url);
+      setCopiedLinkMsg(`${label} copiado!`);
+      setTimeout(() => setCopiedLinkMsg(''), 3000);
+    } catch {
+      prompt(`Copie o ${label}:`, url);
+    }
+  };
   
   // Expenses State
   const [expenses, setExpenses] = useState([]);
@@ -2016,7 +2145,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         company: p.company,
         companyEmail: p.companyEmail,
         companyCnpj: p.companyCnpj,
-        role: p.isNewCompany ? 'Administrador' : p.role,
+        role: p.isNewCompany ? 'Administrador' : 'Vendedor',
         approved: p.isNewCompany ? true : false,
         plan: assignedPlan,
         planStatus: assignedStatus,
@@ -2040,6 +2169,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           createdAt: nowIso
         };
         if (p.isNewCompany) {
+          compPayload.slug = slugifyStoreName(p.companySlug || p.company) || p.companyCnpj.replace(/\D/g, '');
           compPayload.plan = assignedPlan;
           compPayload.planStatus = 'trial';
           compPayload.trialStartedAt = nowIso;
@@ -2203,7 +2333,8 @@ Tenha um dia incrível e cheio de alegrias!`);
               company: loginData.company.trim(),
               companyEmail: (loginData.companyEmail || cleanEmail).trim().toLowerCase(),
               companyCnpj: loginData.companyCnpj.trim(),
-              role: loginData.role,
+              companySlug: slugifyStoreName(loginData.companySlug || loginData.company),
+              role: loginData.companySelect === 'NEW' ? 'Administrador' : 'Vendedor',
               isNewCompany: loginData.companySelect === 'NEW',
               selectedPlan: loginData.selectedPlan || 'base',
               planBillingMode: loginData.planBillingMode || 'license',
@@ -2828,51 +2959,91 @@ Tenha um dia incrível e cheio de alegrias!`);
 
                 {loginMode === 'register' && (
                   <>
-                                        <div className="form-group" style={{ marginBottom: '2rem' }}>
-                      <label>Selecione sua Empresa</label>
-                      <select 
-                        value={loginData.companySelect || ''} 
-                        onChange={e => {
-                          const selectedValue = e.target.value;
-                          if (selectedValue === 'NEW') {
-                            setLoginData({...loginData, companySelect: 'NEW', companyCnpj: '', company: ''});
-                          } else if (selectedValue) {
-                            const selectedCompany = companies.find(c => c.cnpj === selectedValue);
-                            setLoginData({
-                              ...loginData, 
-                              companySelect: selectedValue,
-                              companyCnpj: selectedCompany?.cnpj || '',
-                              company: selectedCompany?.name || '',
-                              companyEmail: selectedCompany?.email || loginData.companyEmail || ''
-                            });
-                          } else {
-                            setLoginData({...loginData, companySelect: '', companyCnpj: '', company: ''});
-                          }
-                        }}
-                        required
-                        style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'white', width: '100%', outline: 'none' }}
-                      >
-                        <option value="">Selecione uma empresa</option>
-                        {companies.map(c => (
-                          <option key={c.id || c.cnpj} value={c.cnpj}>{c.name} ({c.cnpj})</option>
-                        ))}
-                        <option value="NEW">+ Cadastrar Empresa</option>
-                      </select>
-                    </div>
+                    {resolvedCompanyFromUrl ? (
+                      <div style={{ background: '#fff7ed', border: '1px solid rgba(255,146,28,0.4)', borderRadius: '12px', padding: '0.85rem 1rem', marginBottom: '1.25rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#c2410c' }}>
+                          Cadastro exclusivo da equipe
+                        </div>
+                        <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+                          {resolvedCompanyFromUrl.name}
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '2px' }}>
+                          Sua conta será vinculada automaticamente a esta loja como <strong>Vendedor</strong> (aguardando aprovação do gestor).
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+                        <label>Selecione sua Empresa</label>
+                        <select 
+                          value={loginData.companySelect || ''} 
+                          onChange={e => {
+                            const selectedValue = e.target.value;
+                            if (selectedValue === 'NEW') {
+                              setLoginData({...loginData, companySelect: 'NEW', companyCnpj: '', company: '', companySlug: '', role: 'Administrador'});
+                            } else if (selectedValue) {
+                              const selectedCompany = companies.find(c => c.cnpj === selectedValue);
+                              setLoginData({
+                                ...loginData, 
+                                companySelect: selectedValue,
+                                companyCnpj: selectedCompany?.cnpj || '',
+                                company: selectedCompany?.name || '',
+                                companyEmail: selectedCompany?.email || loginData.companyEmail || '',
+                                role: 'Vendedor',
+                              });
+                            } else {
+                              setLoginData({...loginData, companySelect: '', companyCnpj: '', company: '', role: 'Vendedor'});
+                            }
+                          }}
+                          required
+                          style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'white', width: '100%', outline: 'none' }}
+                        >
+                          <option value="">Selecione uma empresa</option>
+                          {companies.map(c => (
+                            <option key={c.id || c.cnpj} value={c.cnpj}>{c.name} ({c.cnpj})</option>
+                          ))}
+                          <option value="NEW">+ Cadastrar Nova Loja / Empresa</option>
+                        </select>
+                      </div>
+                    )}
 
-                    {loginData.companySelect === 'NEW' && (
+                    {!resolvedCompanyFromUrl && loginData.companySelect === 'NEW' && (
                       <>
-                        <div className="form-group" style={{ marginBottom: '2rem' }}>
-                          <label>Nome da Empresa</label>
+                        <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+                          <label>Nome da Empresa / Loja</label>
                           <input 
                             type="text" 
                             required 
-                            placeholder="Ex: Minha Empresa Ltda"
+                            placeholder="Ex: Minha Loja Ltda"
                             value={loginData.company}
-                            onChange={e => setLoginData({...loginData, company: e.target.value})}
+                            onChange={e => {
+                              const nextName = e.target.value;
+                              setLoginData(prev => ({
+                                ...prev,
+                                company: nextName,
+                                companySlug: prev.companySlugManuallyEdited ? prev.companySlug : slugifyStoreName(nextName),
+                              }));
+                            }}
                           />
                         </div>
-                        <div className="form-group" style={{ marginBottom: '2rem' }}>
+                        <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+                          <label>Endereço Exclusivo / Subdomínio da Loja</label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="ex: minha-loja"
+                            value={loginData.companySlug || ''}
+                            onChange={e => setLoginData({
+                              ...loginData,
+                              companySlug: slugifyStoreName(e.target.value),
+                              companySlugManuallyEdited: true,
+                            })}
+                          />
+                          <div style={{ marginTop: '0.45rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.75rem', fontSize: '0.75rem', color: '#475569', lineHeight: 1.5 }}>
+                            <div>Link da Loja (Instagram/Bio): <strong style={{ color: '#c2410c' }}>geste.onrender.com/loja/{loginData.companySlug || 'sua-loja'}</strong></div>
+                            <div>Subdomínio dedicado: <strong style={{ color: '#0f172a' }}>{loginData.companySlug || 'sua-loja'}.geste.com.br</strong></div>
+                          </div>
+                        </div>
+                        <div className="form-group" style={{ marginBottom: '1.5rem' }}>
                           <label>CNPJ da Empresa</label>
                           <input 
                             type="text" 
@@ -3011,7 +3182,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                         </div>
                       );
                     })()}
-                    <div className="form-group" style={{ marginBottom: '2rem' }}>
+                    <div className="form-group" style={{ marginBottom: '1.5rem' }}>
                       <label>Seu WhatsApp</label>
                       <input 
                         type="text" 
@@ -3021,17 +3192,17 @@ Tenha um dia incrível e cheio de alegrias!`);
                         onChange={handlePhoneChangeAdmin}
                       />
                     </div>
-                    <div className="form-group" style={{ marginBottom: '2rem' }}>
-                      <label>Cargo (Perfil de Acesso)</label>
-                      <select 
-                        value={loginData.role}
-                        onChange={e => setLoginData({...loginData, role: e.target.value})}
-                        style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'white' }}
-                      >
-                        <option value="Vendedor">Vendedor</option>
-                        <option value="Administrador">Administrador</option>
-                      </select>
-                    </div>
+                    {loginData.companySelect !== 'NEW' && (
+                      <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+                        <label>Cargo (Perfil de Acesso)</label>
+                        <input
+                          type="text"
+                          value="Vendedor"
+                          readOnly
+                          style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--glass-border)', background: '#f8fafc', color: '#475569', fontWeight: 600 }}
+                        />
+                      </div>
+                    )}
                   </>
                 )}
                 {loginMode === 'login' && (
@@ -6038,25 +6209,163 @@ Tenha um dia incrível e cheio de alegrias!`);
               </div>
             )}
 
-          <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', minHeight: '600px' }}>
-            <div style={{ marginBottom: '1.25rem', textAlign: 'center' }}>
-              <h3 style={{ margin: '0 0 0.35rem 0', color: '#0f172a', fontSize: '1.15rem', fontWeight: 800 }}>
+            {/* Links Exclusivos & Subdomínio da Loja — exclusivo Administrador */}
+            {isAdmin && (() => {
+              const currentSlug = effectiveCompanySlug || 'minha-loja';
+              const storeDirectUrl = `https://geste.onrender.com/loja/${currentSlug}`;
+              const teamDirectUrl = `https://meucontrole-hbe8.onrender.com/?empresa=${currentSlug}`;
+              const customSubdomain = `${currentSlug}.geste.com.br`;
+              return (
+                <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.85rem' }}>
+                    <div>
+                      <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
+                        Links Exclusivos & Subdomínio da Sua Loja
+                      </h3>
+                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                        Compartilhe seu link no Instagram/WhatsApp para seus clientes entrarem direto na <strong>{currentUser.company}</strong> sem ver outras lojas — e o link exclusivo da sua equipe para novos vendedores.
+                      </p>
+                    </div>
+                    {copiedLinkMsg && (
+                      <span style={{ background: '#dcfce7', color: '#166534', padding: '0.28rem 0.7rem', borderRadius: '999px', fontSize: '0.76rem', fontWeight: 700 }}>
+                        {copiedLinkMsg}
+                      </span>
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSaveCompanySlug} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center', marginBottom: '1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', flex: '1 1 240px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', overflow: 'hidden' }}>
+                      <input
+                        type="text"
+                        value={storeSlugDraft}
+                        onChange={e => setStoreSlugDraft(slugifyStoreName(e.target.value))}
+                        placeholder="ex: minha-loja"
+                        style={{ flex: 1, border: 'none', background: 'transparent', padding: '0.6rem 0.85rem', fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', outline: 'none' }}
+                      />
+                      <span style={{ padding: '0.6rem 0.8rem', background: '#f1f5f9', borderLeft: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
+                        .geste.com.br
+                      </span>
+                    </div>
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={isSavingSlug}
+                      style={{ padding: '0.6rem 1.1rem', fontSize: '0.82rem', borderRadius: '10px', flexShrink: 0 }}
+                    >
+                      {isSavingSlug ? 'Salvando...' : 'Salvar Endereço'}
+                    </button>
+                  </form>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem' }}>
+                    <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.9rem 1rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#c2410c' }}>
+                        Link da Loja Online (Bio do Instagram / Clientes)
+                      </div>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', wordBreak: 'break-all', margin: '0.35rem 0 0.65rem' }}>
+                        {storeDirectUrl}
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ padding: '0.4rem 0.85rem', fontSize: '0.76rem', borderRadius: '8px' }}
+                          onClick={() => handleCopyExclusiveLink(storeDirectUrl, 'Link da Loja')}
+                        >
+                          Copiar Link da Loja
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: '0.4rem 0.8rem', fontSize: '0.76rem', borderRadius: '8px', background: '#ffffff' }}
+                          onClick={() => window.open(storeDirectUrl, '_blank')}
+                        >
+                          Abrir Loja
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.9rem 1rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569' }}>
+                        Link Exclusivo da Equipe (Cadastro de Vendedores)
+                      </div>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', wordBreak: 'break-all', margin: '0.35rem 0 0.65rem' }}>
+                        {teamDirectUrl}
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: '0.4rem 0.85rem', fontSize: '0.76rem', borderRadius: '8px', background: '#ffffff' }}
+                          onClick={() => handleCopyExclusiveLink(teamDirectUrl, 'Link da Equipe')}
+                        >
+                          Copiar Link da Equipe
+                        </button>
+                        <span style={{ fontSize: '0.71rem', color: '#64748b' }}>
+                          Subdomínio pronto: <strong>{customSubdomain}</strong>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+          <div className="glass-panel" style={{ padding: '1.35rem', borderRadius: '1rem', minHeight: '560px' }}>
+            <div style={{ marginBottom: '1.15rem', textAlign: 'center' }}>
+              <h3 style={{ margin: '0 0 0.3rem 0', color: '#0f172a', fontSize: '1.08rem', fontWeight: 800 }}>
                 Consulta de Clientes & Pedidos
               </h3>
-              <p style={{ margin: '0 0 1rem 0', fontSize: '0.82rem', color: '#64748b' }}>
+              <p style={{ margin: '0 0 0.9rem 0', fontSize: '0.8rem', color: '#64748b' }}>
                 Consulte todos os clientes cadastrados na loja (com ou sem compras) e o histórico completo de pedidos.
               </p>
-              <div style={{ display: 'inline-block', position: 'relative', width: '100%', maxWidth: '640px' }}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', left: '1.15rem', top: '50%', transform: 'translateY(-50%)', width: '1.15rem', height: '1.15rem', color: 'var(--text-secondary)', pointerEvents: 'none', zIndex: 1 }}>
-                  <circle cx="11" cy="11" r="8"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.55rem',
+                  width: '100%',
+                  maxWidth: '500px',
+                  margin: '0 auto',
+                  height: '42px',
+                  padding: '0 0.9rem',
+                  borderRadius: '12px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#64748b"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  style={{ width: '16px', height: '16px', minWidth: '16px', maxWidth: '16px', flexShrink: 0 }}
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
                 <input 
                   type="text" 
-                  placeholder="Buscar cliente (nome, e-mail, CPF, WhatsApp) ou pedido (#ID, produto)..." 
+                  placeholder="Buscar cliente (nome, e-mail, CPF) ou pedido..." 
                   value={sistemaSearch}
                   onChange={e => setSistemaSearch(e.target.value)}
-                  style={{ width: '100%', padding: '0.9rem 1rem 0.9rem 3rem', boxSizing: 'border-box', borderRadius: '999px', border: '2px solid var(--glass-border)', background: 'var(--glass-bg)', color: 'var(--text-primary)', outline: 'none', fontSize: '0.95rem', boxShadow: '0 4px 6px rgba(0,0,0,0.04)' }}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: '100%',
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#0f172a',
+                    outline: 'none',
+                    fontSize: '0.88rem',
+                    padding: 0,
+                    margin: 0,
+                    boxShadow: 'none',
+                  }}
                 />
               </div>
             </div>
@@ -6350,10 +6659,12 @@ Tenha um dia incrível e cheio de alegrias!`);
 
       </main>
 
-      {/* Footer */}
-      <footer className="app-footer">
-        © 2026 Direitos Reservados GESTE
-      </footer>
+      {/* Footer (exibido apenas no site; oculto dentro do aplicativo Android) */}
+      {!isRunningInAndroidApp() && (
+        <footer className="app-footer">
+          © 2026 Direitos Reservados GESTE
+        </footer>
+      )}
       </div>
       </div>
 
