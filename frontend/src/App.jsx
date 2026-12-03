@@ -4,7 +4,7 @@ import logo from './assets/logo.jpg';
 import './App.css';
 
 import { collection, onSnapshot, doc, setDoc, deleteDoc, addDoc, getDocs, query, where, getDoc, updateDoc } from 'firebase/firestore';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from 'firebase/auth';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut, verifyPasswordResetCode, confirmPasswordReset } from 'firebase/auth';
 import { db, auth } from './firebase';
 import emailjs from '@emailjs/browser';
 import { generateDanfeHtml } from './utils/danfeTemplate';
@@ -132,6 +132,13 @@ const maskCpfDisplay = (value) => {
     return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
   }
   return str;
+};
+
+// Gera apenas dica mascarada (2 primeiros caracteres + asteriscos) — NUNCA salva a senha real!
+const makePasswordHint = (pwd) => {
+  const s = String(pwd || '');
+  if (s.length < 2) return '';
+  return `${s.slice(0, 2)}${'*'.repeat(Math.max(6, s.length - 2))}`;
 };
 
 // Catálogo oficial dos 5 Pacotes de Upgrade GESTE (30 dias grátis no cadastro!)
@@ -282,12 +289,60 @@ function App() {
   const [adminOtpChallenge, setAdminOtpChallenge] = useState(null);
   const [adminOtpInput, setAdminOtpInput] = useState('');
   const [adminOtpCooldown, setAdminOtpCooldown] = useState(0);
+  // Redefinição de senha dentro do próprio GESTE (com entrada automática após salvar)
+  const [passwordResetChallenge, setPasswordResetChallenge] = useState(null); // { oobCode, email }
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [isConfirmingReset, setIsConfirmingReset] = useState(false);
 
   useEffect(() => {
     if (adminOtpCooldown <= 0) return;
     const t = setInterval(() => setAdminOtpCooldown(c => (c > 0 ? c - 1 : 0)), 1000);
     return () => clearInterval(t);
   }, [adminOtpCooldown]);
+
+  // Detecta link de redefinição de senha (?mode=resetPassword&oobCode=...) ou retorno pós-troca (?resetDone=1)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('mode');
+    const oobCode = params.get('oobCode');
+    const resetDone = params.get('resetDone');
+    const paramEmail = (params.get('email') || '').trim().toLowerCase();
+
+    if (mode === 'resetPassword' && oobCode) {
+      setLoginMode('login');
+      setCurrentUser(null);
+      verifyPasswordResetCode(auth, oobCode)
+        .then((verifiedEmail) => {
+          const clean = (verifiedEmail || paramEmail || '').trim().toLowerCase();
+          setPasswordResetChallenge({ oobCode, email: clean });
+          if (clean) setLoginData(prev => ({ ...prev, email: clean, password: '' }));
+          setAuthFeedback({
+            type: 'success',
+            title: 'Link validado com sucesso!',
+            text: `Crie sua nova senha abaixo para ${clean}. Assim que salvar, o sistema entrará automaticamente na sua conta.`
+          });
+        })
+        .catch(() => {
+          setAuthFeedback({
+            type: 'error',
+            title: 'Link expirado ou já utilizado',
+            text: 'Este link de redefinição já foi usado ou venceu. Digite seu e-mail abaixo e toque em "Esqueci minha senha" para receber um novo.'
+          });
+          try { window.history.replaceState({}, '', window.location.pathname); } catch {}
+        });
+    } else if (resetDone === '1') {
+      setLoginMode('login');
+      if (paramEmail) setLoginData(prev => ({ ...prev, email: paramEmail, password: '' }));
+      setAuthFeedback({
+        type: 'success',
+        title: 'Senha alterada! Agora é só entrar',
+        text: `Digite sua nova senha abaixo${paramEmail ? ` para ${paramEmail}` : ''} e toque em "Entrar no Sistema".`
+      });
+      try { window.history.replaceState({}, '', window.location.pathname); } catch {}
+    }
+  }, []);
 
   // Rola o formulário de login/cadastro para o topo sempre que aparecer aviso ou a tela do código de 6 dígitos
   useEffect(() => {
@@ -447,7 +502,9 @@ function App() {
   
   const [searchTerm, setSearchTerm] = useState('');
   const [sistemaSearch, setSistemaSearch] = useState('');
+  const [sistemaFilter, setSistemaFilter] = useState('todos'); // 'todos' | 'clientes' | 'pedidos'
   const [systemDetailsModal, setSystemDetailsModal] = useState(null);
+  const [emailChangeModal, setEmailChangeModal] = useState(null); // { customer, newEmail, sendResetLink, loading, error, success }
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isChartModalOpen, setIsChartModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -696,9 +753,39 @@ Tenha um dia incrível e cheio de alegrias!`);
       setCoupons(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
 
-    const unsubCustomers = onSnapshot(collection(db, 'customers'), (snap) => {
-      setCustomers(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    });
+    // Combina clientes da coleção principal (filtrado por CNPJ) + subcoleção multi-tenant lojas/{cnpj}/clientes
+    let customersPrimary = [];
+    let customersTenant = [];
+    const mergeCustomers = () => {
+      const byKey = new Map();
+      [...customersTenant, ...customersPrimary].forEach((c) => {
+        const key = c.uid || (c.email ? c.email.toLowerCase() : '') || c.id;
+        const prev = byKey.get(key) || {};
+        byKey.set(key, { ...prev, ...c, id: c.uid || c.id || prev.id });
+      });
+      setCustomers(Array.from(byKey.values()));
+    };
+
+    const unsubCustomers = onSnapshot(
+      query(collection(db, 'customers'), where('cnpj', '==', activeCnpj)),
+      (snap) => {
+        customersPrimary = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        mergeCustomers();
+      },
+      (err) => console.warn('Aviso ao ler customers:', err?.code || err)
+    );
+
+    const companyDigits = String(activeCnpj || '').replace(/\D/g, '');
+    const unsubLojaClientes = companyDigits
+      ? onSnapshot(
+          collection(db, 'lojas', companyDigits, 'clientes'),
+          (snap) => {
+            customersTenant = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            mergeCustomers();
+          },
+          (err) => console.warn('Aviso ao ler lojas/{cnpj}/clientes:', err?.code || err)
+        )
+      : () => {};
 
     return () => { 
       unsubTeam();
@@ -708,13 +795,100 @@ Tenha um dia incrível e cheio de alegrias!`);
       unsubComp(); 
       unsubCoupons();
       unsubCustomers();
+      unsubLojaClientes();
       unsubExpenses();
       unsubDev();
       unsubOrders();
-        unsubPageViews();
-      unsubComp();
+      unsubPageViews();
     };
   }, [currentUser]);
+
+  // Troca segura de e-mail do cliente — EXCLUSIVA para Administrador autenticado
+  const handleAdminChangeCustomerEmail = async (e) => {
+    e.preventDefault();
+    if (!isAdmin || !emailChangeModal?.customer) return;
+    const target = emailChangeModal.customer;
+    const cleanNew = (emailChangeModal.newEmail || '').trim().toLowerCase();
+    const cleanOld = (target.email || '').trim().toLowerCase();
+
+    if (!cleanNew || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanNew)) {
+      setEmailChangeModal(prev => ({ ...prev, error: 'Digite um endereço de e-mail válido.' }));
+      return;
+    }
+    if (cleanNew === cleanOld) {
+      setEmailChangeModal(prev => ({ ...prev, error: 'O novo e-mail precisa ser diferente do atual.' }));
+      return;
+    }
+
+    setEmailChangeModal(prev => ({ ...prev, loading: true, error: '', success: '' }));
+    try {
+      const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+      let serverDone = false;
+      let serverMsg = '';
+
+      try {
+        const res = await fetch('https://geste.onrender.com/api/admin/update-customer-email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          },
+          body: JSON.stringify({
+            customerUid: target.uid || target.id || '',
+            oldEmail: cleanOld,
+            newEmail: cleanNew,
+            companyCnpj: currentUser?.companyCnpj || '',
+            sendResetLink: !!emailChangeModal.sendResetLink,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          serverDone = true;
+          if (emailChangeModal.sendResetLink && data.resetUrl) {
+            try {
+              await sendBrandedPasswordResetEmail(cleanNew, data.resetUrl, 'GESTE Loja');
+              serverMsg = `E-mail atualizado com sucesso para ${cleanNew} (login + cadastro) e link personalizado de nova senha enviado!`;
+            } catch {
+              serverMsg = `E-mail atualizado com sucesso para ${cleanNew}! Peça ao cliente para usar "Esqueci minha senha" na loja.`;
+            }
+          } else {
+            serverMsg = `E-mail atualizado com sucesso para ${cleanNew} no login e no cadastro da loja!`;
+          }
+        } else if (!data?.fallback) {
+          setEmailChangeModal(prev => ({ ...prev, loading: false, error: data?.error || 'Não foi possível alterar o e-mail.' }));
+          return;
+        }
+      } catch (apiErr) {
+        console.warn('Fallback atualização local Firestore:', apiErr?.message || apiErr);
+      }
+
+      if (!serverDone) {
+        // Fallback: atualiza diretamente o cadastro no Firestore e informa sobre a chave de serviço para Auth
+        const nowIso = new Date().toISOString();
+        const auditPayload = {
+          email: cleanNew,
+          previousEmail: cleanOld,
+          emailChangedBy: currentUser?.email || 'Administrador',
+          emailChangedAt: nowIso,
+          updatedAt: nowIso,
+        };
+        const targetId = target.uid || target.id;
+        if (targetId) {
+          try { await setDoc(doc(db, 'customers', targetId), auditPayload, { merge: true }); } catch {}
+          const cnpjDigits = String(currentUser?.companyCnpj || '').replace(/\D/g, '');
+          if (cnpjDigits) {
+            try { await setDoc(doc(db, 'lojas', cnpjDigits, 'clientes', targetId), auditPayload, { merge: true }); } catch {}
+          }
+        }
+        serverMsg = `Cadastro atualizado para ${cleanNew} no banco de dados! (Para sincronizar também o login do Firebase Auth automaticamente, adicione FIREBASE_SERVICE_ACCOUNT_JSON no Render.)`;
+      }
+
+      setEmailChangeModal(prev => ({ ...prev, loading: false, success: serverMsg }));
+    } catch (err) {
+      console.error('Erro ao alterar e-mail do cliente:', err);
+      setEmailChangeModal(prev => ({ ...prev, loading: false, error: err?.message || 'Erro inesperado ao alterar e-mail.' }));
+    }
+  };
 
 
   useEffect(() => { localStorage.setItem('controle_user', JSON.stringify(currentUser)); }, [currentUser]);
@@ -1480,6 +1654,155 @@ Tenha um dia incrível e cheio de alegrias!`);
     setLoginData({...loginData, phone: value});
   };
 
+  const sendBrandedPasswordResetEmail = async (targetEmail, resetUrl, appTitle = 'GESTE Gestão') => {
+    const resetHtml = `
+      <div style="font-family: 'Segoe UI', Arial, sans-serif; color: #1F2937; max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #E5E7EB; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);">
+        <div style="background: linear-gradient(135deg, #FF921C 0%, #ECA427 100%); padding: 28px 24px; text-align: center; color: #ffffff;">
+          <img src="https://meucontrole-hbe8.onrender.com/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 16px; border: 3px solid rgba(255,255,255,0.85); margin-bottom: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+          <h1 style="margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -0.01em;">${appTitle}</h1>
+          <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.95;">Redefinição Segura de Senha</p>
+        </div>
+        <div style="padding: 28px 28px 24px;">
+          <p style="font-size: 15px; color: #111827; margin-top: 0;">Olá,</p>
+          <p style="font-size: 14.5px; line-height: 1.6; color: #374151;">
+            Recebemos uma solicitação para criar uma nova senha de acesso à sua conta <strong>${targetEmail}</strong> no <strong>${appTitle}</strong>.
+          </p>
+          <div style="text-align: center; margin: 26px 0;">
+            <a href="${resetUrl}" style="display: inline-block; background: linear-gradient(135deg, #FF921C 0%, #EA580C 100%); color: #ffffff; text-decoration: none; font-weight: 800; font-size: 15px; padding: 14px 30px; border-radius: 12px; box-shadow: 0 6px 16px rgba(255, 146, 28, 0.35);">
+              Redefinir Minha Senha Agora
+            </a>
+          </div>
+          <div style="background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 12px; padding: 14px 16px; margin-bottom: 18px;">
+            <div style="font-size: 12.5px; font-weight: 700; color: #9A3412; margin-bottom: 4px;">Acesso automático após salvar</div>
+            <div style="font-size: 12.5px; color: #7C2D12; line-height: 1.5;">
+              Assim que você digitar e salvar sua nova senha na tela do GESTE, o sistema validará a alteração e entrará automaticamente na sua conta.
+            </div>
+          </div>
+          <p style="font-size: 12px; color: #6B7280; line-height: 1.5; margin-bottom: 0;">
+            Se você não solicitou essa troca de senha, basta ignorar este e-mail com segurança — sua senha atual continuará protegida e inalterada.
+          </p>
+        </div>
+        <div style="background: #F8FAFC; border-top: 1px solid #E5E7EB; padding: 14px 20px; text-align: center; font-size: 11.5px; color: #94A3B8;">
+          GESTE • Sistema de Gestão, Estoque e Loja Online &copy; ${new Date().getFullYear()}
+        </div>
+      </div>
+    `;
+    await emailjs.send(
+      'service_n2k30o9',
+      'template_tht2nks',
+      {
+        to_email: targetEmail,
+        subject: `Redefinir sua senha de acesso — ${appTitle}`,
+        html_message: resetHtml
+      },
+      { publicKey: 'mNLHg4WMPI_KmzA8c' }
+    );
+  };
+
+  const resolveStaffProfileByEmail = async (cleanEmail, rawTrimmedEmail, uid) => {
+    let userData = null;
+    try {
+      const lowerSnap = await getDoc(doc(db, 'users', cleanEmail));
+      if (lowerSnap.exists()) {
+        userData = lowerSnap.data();
+      } else if (rawTrimmedEmail && rawTrimmedEmail !== cleanEmail) {
+        const rawSnap = await getDoc(doc(db, 'users', rawTrimmedEmail));
+        if (rawSnap.exists()) userData = rawSnap.data();
+      }
+    } catch (docErr) {
+      console.warn('Leitura direta de users/{email}:', docErr?.code || docErr);
+    }
+    if (!userData) {
+      try {
+        const q = query(collection(db, 'users'), where('email', '==', cleanEmail));
+        const qSnap = await getDocs(q);
+        if (!qSnap.empty) userData = qSnap.docs[0].data();
+      } catch (qErr) {
+        console.warn('Query users por email:', qErr?.code || qErr);
+      }
+    }
+    if (!userData && uid) {
+      try {
+        const clientSnap = await getDoc(doc(db, 'clientes', uid));
+        if (clientSnap.exists()) {
+          return { __isStoreCustomerOnly: true, data: clientSnap.data() };
+        }
+      } catch {}
+    }
+    return userData;
+  };
+
+  const handleConfirmBrandedPasswordReset = async (e) => {
+    e.preventDefault();
+    if (!passwordResetChallenge?.oobCode) return;
+    setAuthFeedback(null);
+
+    if (!resetNewPassword || resetNewPassword.length < 6) {
+      setAuthFeedback({ type: 'error', title: 'Senha muito curta', text: 'Digite uma nova senha com pelo menos 6 caracteres.' });
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setAuthFeedback({ type: 'error', title: 'As senhas não conferem', text: 'Digite exatamente a mesma senha nos dois campos.' });
+      return;
+    }
+
+    setIsConfirmingReset(true);
+    try {
+      const targetEmail = (passwordResetChallenge.email || '').trim().toLowerCase();
+      await confirmPasswordReset(auth, passwordResetChallenge.oobCode, resetNewPassword);
+
+      // Entra automaticamente após confirmar a nova senha!
+      try { await signOut(auth); } catch {}
+      const cred = await signInWithEmailAndPassword(auth, targetEmail, resetNewPassword);
+
+      // Salva dica mascarada (apenas 2 primeiros caracteres + ******) sem armazenar a senha real
+      const hint = makePasswordHint(resetNewPassword);
+      try {
+        await setDoc(doc(db, 'users', targetEmail), {
+          passwordHint: hint,
+          passwordUpdatedAt: new Date().toISOString(),
+          lastLoginAt: new Date().toISOString(),
+        }, { merge: true });
+      } catch {}
+
+      const profile = await resolveStaffProfileByEmail(targetEmail, targetEmail, cred.user.uid);
+      setPasswordResetChallenge(null);
+      setResetNewPassword('');
+      setResetConfirmPassword('');
+      try { window.history.replaceState({}, '', window.location.pathname); } catch {}
+
+      if (profile && !profile.__isStoreCustomerOnly) {
+        setCurrentUser({ ...profile, email: targetEmail, companyCnpj: profile.companyCnpj || '00.000.000/0001-00' });
+      } else if (profile?.__isStoreCustomerOnly) {
+        setAuthFeedback({
+          type: 'success',
+          title: 'Nova senha salva com sucesso!',
+          text: `Sua senha foi atualizada! Este e-mail (${targetEmail}) é de cliente da GESTE Loja — acesse https://geste.onrender.com/ para entrar na loja com a nova senha.`
+        });
+      } else {
+        setLoginData(prev => ({ ...prev, email: targetEmail, password: '' }));
+        setAuthFeedback({
+          type: 'success',
+          title: 'Nova senha salva com sucesso!',
+          text: `Sua senha foi alterada, mas não encontramos perfil de empresa/vendedor para ${targetEmail} no GESTE Gestão. Se você é cliente da loja, acesse https://geste.onrender.com/.`
+        });
+      }
+    } catch (err) {
+      console.error('Erro ao confirmar nova senha:', err);
+      let msg = `Não foi possível salvar a nova senha (${err.code || err.message}).`;
+      if (err.code === 'auth/expired-action-code' || err.code === 'auth/invalid-action-code') {
+        msg = 'Este link expirou ou já foi usado. Solicite um novo link clicando em "Esqueci minha senha".';
+        setPasswordResetChallenge(null);
+        try { window.history.replaceState({}, '', window.location.pathname); } catch {}
+      } else if (err.code === 'auth/weak-password') {
+        msg = 'Escolha uma senha mais forte com pelo menos 6 caracteres.';
+      }
+      setAuthFeedback({ type: 'error', title: 'Erro ao atualizar senha', text: msg });
+    } finally {
+      setIsConfirmingReset(false);
+    }
+  };
+
   const handleForgotPassword = async (e) => {
     e.preventDefault();
     const cleanEmail = (loginData.email || '').trim().toLowerCase();
@@ -1494,20 +1817,20 @@ Tenha um dia incrível e cheio de alegrias!`);
     setIsSendingReset(true);
     setAuthFeedback(null);
     try {
-      // Verifica no Firestore se o e-mail realmente está cadastrado antes de enviar
+      // 1) Tenta gerar o link oficial pelo servidor para enviar o e-mail 100% personalizado GESTE (cores + logo + login automático)
+      let sentBranded = false;
       try {
-        let emailExists = false;
-        const exactSnap = await getDoc(doc(db, 'users', cleanEmail));
-        if (exactSnap.exists()) {
-          emailExists = true;
-        } else {
-          const allSnap = await getDocs(collection(db, 'users'));
-          emailExists = allSnap.docs.some(d => {
-            const data = d.data();
-            return (data.email || d.id || '').trim().toLowerCase() === cleanEmail;
-          });
-        }
-        if (!emailExists) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        const res = await fetch('https://geste.onrender.com/api/auth/request-password-reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanEmail, appOrigin: window.location.origin }),
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
+        const data = await res.json();
+        if (res.status === 404 && data?.code === 'auth/user-not-found') {
           setAuthFeedback({
             type: 'error',
             title: 'E-mail não cadastrado',
@@ -1516,18 +1839,30 @@ Tenha um dia incrível e cheio de alegrias!`);
           setIsSendingReset(false);
           return;
         }
-      } catch (checkErr) {
-        // Se as regras de segurança do Firestore bloquearem leitura sem login, segue o fluxo normal do Firebase Auth
-        console.warn('Verificação prévia de e-mail indisponível sem login:', checkErr?.code || checkErr);
+        if (res.ok && data?.ok && data?.resetUrl) {
+          await sendBrandedPasswordResetEmail(cleanEmail, data.resetUrl, 'GESTE Gestão');
+          sentBranded = true;
+        }
+      } catch (apiErr) {
+        console.warn('Fallback para e-mail padrão Firebase:', apiErr?.message || apiErr);
       }
 
-      auth.languageCode = 'pt-BR';
-      await sendPasswordResetEmail(auth, cleanEmail);
+      // 2) Fallback seguro caso o servidor ainda não esteja com FIREBASE_SERVICE_ACCOUNT_JSON configurado
+      if (!sentBranded) {
+        auth.languageCode = 'pt-BR';
+        await sendPasswordResetEmail(auth, cleanEmail, {
+          url: `${window.location.origin}/?resetDone=1&email=${encodeURIComponent(cleanEmail)}`,
+          handleCodeInApp: false,
+        });
+      }
+
       setLoginData(prev => ({ ...prev, email: cleanEmail, password: '' }));
       setAuthFeedback({
         type: 'success',
         title: 'E-mail de recuperação enviado!',
-        text: `Enviamos as instruções em português para ${cleanEmail}. Passo a passo: 1) Abra sua caixa de entrada (e verifique também a pasta Spam/Lixo Eletrônico); 2) Clique no link de redefinição de senha; 3) Crie sua nova senha (mínimo 6 caracteres) e clique em Salvar; 4) Volte aqui ao GESTE e entre com o mesmo e-mail e a nova senha.`
+        text: sentBranded
+          ? `Enviamos um e-mail personalizado do GESTE para ${cleanEmail}. Clique no botão "Redefinir Minha Senha Agora" (confira também a pasta Spam), escolha sua nova senha e o sistema entrará automaticamente!`
+          : `Enviamos o link de redefinição para ${cleanEmail}. Abra sua Caixa de Entrada (ou Spam), clique no link, salve sua nova senha e volte aqui para entrar com ela.`
       });
     } catch (error) {
       console.error('Erro reset senha:', error);
@@ -1685,8 +2020,10 @@ Tenha um dia incrível e cheio de alegrias!`);
         planBillingMode: p.planBillingMode || 'license',
         emailVerifiedByOtp: true,
         emailVerifiedAt: nowIso,
+        passwordHint: makePasswordHint(p.password),
         phone: p.phone || '',
-        createdAt: nowIso
+        createdAt: nowIso,
+        lastLoginAt: nowIso
       };
       await setDoc(doc(db, 'users', p.email), userDoc);
 
@@ -1747,49 +2084,64 @@ Tenha um dia incrível e cheio de alegrias!`);
         // Garante que nenhuma sessão antiga interfira no novo login
         try { await signOut(auth); } catch {}
 
-        await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
-
-        // Busca dados do usuário no Firestore com tolerância a maiúsculas/minúsculas no e-mail
-        let userData = null;
-        const lowerSnap = await getDoc(doc(db, 'users', cleanEmail));
-        if (lowerSnap.exists()) {
-          userData = lowerSnap.data();
-        } else if (rawTrimmedEmail !== cleanEmail) {
-          const rawSnap = await getDoc(doc(db, 'users', rawTrimmedEmail));
-          if (rawSnap.exists()) userData = rawSnap.data();
+        // 1) Autentica primeiro no Firebase Auth (erro aqui realmente indica e-mail/senha inválidos)
+        let cred = null;
+        try {
+          cred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+        } catch (authError) {
+          console.error('Erro Firebase Auth login:', authError?.code, authError);
+          let msg = `Não foi possível entrar (${authError?.code || 'erro de autenticação'}). Confira seus dados e tente novamente.`;
+          if (
+            authError.code === 'auth/invalid-credential' ||
+            authError.code === 'auth/invalid-login-credentials' ||
+            authError.code === 'auth/wrong-password' ||
+            authError.code === 'auth/user-not-found'
+          ) {
+            msg = 'E-mail ou senha incorretos. Se você acabou de trocar a senha pelo link do e-mail, confira se salvou a nova senha e digite sem espaços extras.';
+          } else if (authError.code === 'auth/invalid-email') {
+            msg = 'O e-mail digitado não é válido. Verifique se há espaços extras.';
+          } else if (authError.code === 'auth/too-many-requests') {
+            msg = 'Muitas tentativas incorretas seguidas. Aguarde alguns minutos ou toque em "Esqueci minha senha".';
+          } else if (authError.code === 'auth/network-request-failed') {
+            msg = 'Sem conexão com a internet. Verifique seu sinal e tente novamente.';
+          }
+          setAuthFeedback({ type: 'error', title: 'Não foi possível entrar', text: msg });
+          setIsLoggingIn(false);
+          return;
         }
-        if (!userData) {
-          const allUsersSnap = await getDocs(collection(db, 'users'));
-          const foundDoc = allUsersSnap.docs.find(d => {
-            const data = d.data();
-            const docEmail = (data.email || d.id || '').trim().toLowerCase();
-            return docEmail === cleanEmail;
+
+        // 2) Senha 100% validada! Agora busca perfil da empresa no Firestore sem nunca confundir com erro de senha
+        const resolved = await resolveStaffProfileByEmail(cleanEmail, rawTrimmedEmail, cred.user.uid);
+
+        if (resolved && !resolved.__isStoreCustomerOnly) {
+          // Atualiza dica mascarada (2 primeiros caracteres + ******) e data do último acesso
+          try {
+            await setDoc(doc(db, 'users', cleanEmail), {
+              passwordHint: makePasswordHint(cleanPassword),
+              lastLoginAt: new Date().toISOString(),
+            }, { merge: true });
+          } catch {}
+          setCurrentUser({ ...resolved, email: cleanEmail, companyCnpj: resolved.companyCnpj || '00.000.000/0001-00' });
+        } else if (resolved?.__isStoreCustomerOnly) {
+          setAuthFeedback({
+            type: 'error',
+            title: 'Conta cadastrada na GESTE Loja (Cliente)',
+            text: `Sua senha está correta! Porém, o e-mail "${cleanEmail}" está cadastrado como cliente da loja online (geste.onrender.com), não como equipe no GESTE Gestão. Para usar o painel de gestão, crie um perfil na aba "Cadastrar".`
           });
-          if (foundDoc) userData = foundDoc.data();
-        }
-
-        if (userData) {
-          setCurrentUser({ ...userData, email: cleanEmail, companyCnpj: userData.companyCnpj || '00.000.000/0001-00' });
         } else {
           setAuthFeedback({
             type: 'error',
-            title: 'Cadastro incompleto',
-            text: 'Sua senha foi validada, mas não encontramos o perfil da sua empresa vinculado a este e-mail no banco de dados.'
+            title: 'Perfil de empresa não encontrado',
+            text: `Sua senha foi validada com sucesso para "${cleanEmail}", mas não existe um perfil de empresa/vendedor vinculado a este e-mail no GESTE Gestão. Se você for cliente da loja, acesse https://geste.onrender.com/.`
           });
         }
       } catch (error) {
-        console.error('Erro login:', error);
-        let msg = 'E-mail ou senha incorretos. Confira se não há espaços extras ou letras maiúsculas trocadas.';
-        if (error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found') {
-          msg = 'E-mail ou senha incorretos. Se você acabou de trocar a senha pelo link do e-mail, confira se clicou em "Salvar" na página de redefinição e tente digitar a nova senha novamente (sem espaços no final).';
-        } else if (error.code === 'auth/invalid-email') {
-          msg = 'O e-mail digitado não é válido. Verifique se há espaços extras.';
-        } else if (error.code === 'auth/too-many-requests') {
-          msg = 'Muitas tentativas incorretas seguidas. Aguarde alguns minutos ou toque em "Esqueci minha senha".';
-        } else if (error.code === 'auth/network-request-failed') {
-          msg = 'Sem conexão com a internet. Verifique seu sinal e tente novamente.';
-        }
-        setAuthFeedback({ type: 'error', title: 'Não foi possível entrar', text: msg });
+        console.error('Erro inesperado pós-login:', error);
+        setAuthFeedback({
+          type: 'error',
+          title: 'Erro ao carregar sua conta',
+          text: `Sua autenticação funcionou, mas ocorreu um erro ao ler seu perfil (${error?.code || error?.message || 'erro desconhecido'}). Tente novamente.`
+        });
       } finally {
         setIsLoggingIn(false);
       }
@@ -2317,7 +2669,70 @@ Tenha um dia incrível e cheio de alegrias!`);
                   </div>
                 )}
 
-                {adminOtpChallenge ? (
+                {passwordResetChallenge ? (
+                  <form onSubmit={handleConfirmBrandedPasswordReset}>
+                    <div style={{ background: '#fff7ed', border: '1px solid rgba(255, 146, 28, 0.35)', borderRadius: '14px', padding: '1rem', marginBottom: '1.25rem', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.82rem', color: '#9a3412', fontWeight: 700, marginBottom: '0.25rem' }}>Criar Nova Senha — GESTE</div>
+                      <div style={{ fontSize: '0.84rem', color: '#475569' }}>
+                        Conta: <strong style={{ color: '#111827' }}>{passwordResetChallenge.email}</strong><br />
+                        <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Ao salvar, você entrará automaticamente no sistema.</span>
+                      </div>
+                    </div>
+
+                    <div className="form-group login-field">
+                      <label>Nova Senha (mínimo 6 caracteres)</label>
+                      <div style={{ position: 'relative', width: '100%' }}>
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          autoFocus
+                          autoComplete="new-password"
+                          placeholder="Digite sua nova senha"
+                          value={resetNewPassword}
+                          onChange={e => setResetNewPassword(e.target.value)}
+                          style={{ width: '100%', paddingRight: '46px', boxSizing: 'border-box' }}
+                        />
+                        <button type="button" onClick={() => setShowPassword(!showPassword)} className="password-eye-btn" aria-label="Mostrar ou ocultar senha">
+                          {showPassword ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px', color: '#6b7280' }}><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px', color: '#6b7280' }}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="form-group login-field">
+                      <label>Confirmar Nova Senha</label>
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        autoComplete="new-password"
+                        placeholder="Repita sua nova senha"
+                        value={resetConfirmPassword}
+                        onChange={e => setResetConfirmPassword(e.target.value)}
+                      />
+                    </div>
+
+                    <button type="submit" disabled={isConfirmingReset} className="btn-primary login-submit-btn">
+                      {isConfirmingReset ? 'Salvando e entrando...' : 'Salvar Nova Senha e Entrar'}
+                    </button>
+
+                    <div style={{ textAlign: 'center', marginTop: '0.9rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasswordResetChallenge(null);
+                          setResetNewPassword('');
+                          setResetConfirmPassword('');
+                          setAuthFeedback(null);
+                          try { window.history.replaceState({}, '', window.location.pathname); } catch {}
+                        }}
+                        style={{ background: 'none', border: 'none', color: '#64748b', fontWeight: 600, fontSize: '0.84rem', cursor: 'pointer', textDecoration: 'underline' }}
+                      >
+                        Voltar para o login
+                      </button>
+                    </div>
+                  </form>
+                ) : adminOtpChallenge ? (
                   <form onSubmit={handleConfirmAdminOtp}>
                     <div style={{ background: '#fff7ed', border: '1px solid rgba(255, 146, 28, 0.35)', borderRadius: '14px', padding: '1rem', marginBottom: '1.25rem', textAlign: 'center' }}>
                       <div style={{ fontSize: '0.82rem', color: '#9a3412', fontWeight: 700, marginBottom: '0.25rem' }}>Verificação obrigatória de e-mail</div>
@@ -5662,128 +6077,312 @@ Tenha um dia incrível e cheio de alegrias!`);
               </div>
             )}
 
-          <div className="glass-panel" style={{ padding: '2rem', borderRadius: '1rem', minHeight: '600px' }}>
-            <div style={{ marginBottom: '2rem', textAlign: 'center' }}>
-              <div style={{ display: 'inline-block', position: 'relative', width: '100%', maxWidth: '600px' }}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)', width: '1.25rem', height: '1.25rem', color: 'var(--text-secondary)', pointerEvents: 'none', zIndex: 1 }}>
+          <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', minHeight: '600px' }}>
+            <div style={{ marginBottom: '1.25rem', textAlign: 'center' }}>
+              <h3 style={{ margin: '0 0 0.35rem 0', color: '#0f172a', fontSize: '1.15rem', fontWeight: 800 }}>
+                Consulta de Clientes & Pedidos
+              </h3>
+              <p style={{ margin: '0 0 1rem 0', fontSize: '0.82rem', color: '#64748b' }}>
+                Consulte todos os clientes cadastrados na loja (com ou sem compras) e o histórico completo de pedidos.
+              </p>
+              <div style={{ display: 'inline-block', position: 'relative', width: '100%', maxWidth: '640px' }}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', left: '1.15rem', top: '50%', transform: 'translateY(-50%)', width: '1.15rem', height: '1.15rem', color: 'var(--text-secondary)', pointerEvents: 'none', zIndex: 1 }}>
                   <circle cx="11" cy="11" r="8"></circle>
                   <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
                 <input 
                   type="text" 
-                  placeholder="Buscar por nome ou SKU..." 
+                  placeholder="Buscar cliente (nome, e-mail, CPF, WhatsApp) ou pedido (#ID, produto)..." 
                   value={sistemaSearch}
                   onChange={e => setSistemaSearch(e.target.value)}
-                  style={{ width: '100%', padding: '1rem 1rem 1rem 3.25rem', boxSizing: 'border-box', borderRadius: '2rem', border: '2px solid var(--glass-border)', background: 'var(--glass-bg)', color: 'var(--text-primary)', outline: 'none', fontSize: '1.1rem', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}
+                  style={{ width: '100%', padding: '0.9rem 1rem 0.9rem 3rem', boxSizing: 'border-box', borderRadius: '999px', border: '2px solid var(--glass-border)', background: 'var(--glass-bg)', color: 'var(--text-primary)', outline: 'none', fontSize: '0.95rem', boxShadow: '0 4px 6px rgba(0,0,0,0.04)' }}
                 />
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
-              {(() => {
-                const s = sistemaSearch.toLowerCase();
-                
-                // Merge data: deals (Firestore) + sheetsData (Pedidos vitrine)
-                const sheetPedidos = (sheetsData['Pedidos vitrine'] || []).map((row, i) => ({
-                  id: 'pv-' + i,
-                  client: row['USUARIO'] || '',
-                  cpf: row['CPF'] || '',
-                  email: row['EMAIL'] || '',
-                  address: row['ENDEREÇO'] || '',
-                  phone: row['N° DE TEEFONE'] || '',
-                  date: row['DATA E HORA DO PEDIDO'] || '',
-                  products: row['ITEM COMPRADO'] || '',
-                  salesperson: row['VENDEDOR ESCOLHIDO'] || '',
-                  maxDeliveryDays: row['PRAZO DE ENTREGA'] || '',
-                  quantity: row['QUANTIDADE'] || 1,
-                  paymentMethod: row['METODO DE PAGAMENTO'] || '',
-                  source: 'vitrine',
-                  status: row['STATUS DE ENTREGA'] || 'Pendente',
-                  shippingStatus: row['STATUS DE ENTREGA'] || 'Aguardando',
-                  _origin: 'planilha'
-                }));
-                
-                const allRecords = [...deals.map(d => ({...d, _origin: 'firebase'})), ...sheetPedidos];
-                
-                if (!s) {
-                  return (
-                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '4rem 1rem', color: '#999' }}>
-                      <h3 style={{ margin: '0 0 0.5rem 0' }}>Pesquisar Registros</h3>
-                      <p>Digite o nome do cliente, CPF, ID do pedido ou NFe na barra de busca para encontrar os registros.</p>
-                    </div>
-                  );
-                }
-                const filtered = allRecords.filter(d => 
-                  (d.client && d.client.toLowerCase().includes(s)) ||
-                  (d.cpf && d.cpf.includes(s)) ||
-                  (d.customerCpf && d.customerCpf.includes(s)) ||
-                  (d.id && d.id.toLowerCase().includes(s)) ||
-                  (d.products && typeof d.products === 'string' && d.products.toLowerCase().includes(s))
-                );
-                
-                if (filtered.length === 0) {
-                  return (
-                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '4rem 1rem', color: '#999' }}>
-                      <p>Nenhum registro encontrado para a sua busca.</p>
-                    </div>
-                  );
-                }
-                
-                return filtered.map((deal, idx) => {
-                  return (
-                    <div key={deal.id || ('rec-' + idx)} className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem', borderLeft: `4px solid ${deal.source === 'vitrine' ? 'var(--primary-color)' : 'var(--warning)'}` }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div>
-                          <div style={{ fontSize: '1.1rem', fontWeight: 'bold' }}>{deal.client || 'Cliente não informado'}</div>
-                          <div style={{ fontSize: '0.8rem', color: '#666' }}>{deal.date ? new Date(deal.date).toLocaleDateString('pt-BR') : ''}</div>
-                        </div>
-                        <span style={{ fontSize: '0.8rem', background: deal._origin === 'planilha' ? '#d4edda' : '#eee', padding: '2px 8px', borderRadius: '10px' }}>{deal._origin === 'planilha' ? 'Planilha' : '#' + deal.id.slice(-6)}</span>
-                      </div>
-                      
-                      <div style={{ background: 'var(--glass-bg)', padding: '1rem', borderRadius: '0.5rem', flex: 1 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                          <span style={{ color: '#666', fontSize: '0.9rem' }}>Status:</span>
-                          <span style={{ fontWeight: 'bold', color: 'var(--primary-color)' }}>{deal.status}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                          <span style={{ color: '#666', fontSize: '0.9rem' }}>Prazo de Entrega:</span>
-                          <span style={{ fontWeight: 'bold' }}>{deal.maxDeliveryDays || 3} dias úteis</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                          <span style={{ color: '#666', fontSize: '0.9rem' }}>Status de Entrega:</span>
-                          <span style={{ fontWeight: 'bold' }}>{deal.shippingStatus || 'Aguardando'}</span>
-                        </div>
-                        {deal.value || deal.total ? (
-                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span style={{ color: '#666', fontSize: '0.9rem' }}>Valor Total:</span>
-                            <span style={{ fontWeight: 'bold' }}>R$ {Number(deal.value || deal.total || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
-                          </div>
-                        ) : null}
-                        {deal._origin === 'planilha' && deal.products ? (
-                          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.5rem' }}>
-                            <span style={{ color: '#666', fontSize: '0.9rem' }}>Produto:</span>
-                            <span style={{ fontWeight: 'bold', textAlign: 'right', maxWidth: '60%' }}>{deal.products}</span>
-                          </div>
-                        ) : null}
-                      </div>
+            {(() => {
+              const s = sistemaSearch.trim().toLowerCase();
 
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
-                        <button className="btn-secondary" style={{ flex: 1, padding: '0.5rem' }} onClick={() => {
-                          const num = deal.phone || deal.customerPhone;
-                          if (num) {
-                            const cleanNum = num.replace(/\D/g, '');
-                            window.open(`https://wa.me/55${cleanNum}`, '_blank');
-                          } else alert('Telefone não informado');
-                        }}>WhatsApp</button>
-                        <button className="btn-primary" style={{ flex: 1, padding: '0.5rem' }} onClick={() => { setSystemDetailsModal(deal); updateDoc(doc(db, 'deals', deal.id), { chatViewedByAdmin: true }).catch(console.error); }}>
-                          Detalhes
-                        </button>
-                      </div>
-                    </div>
-                  );
+              // 1. Clientes cadastrados no Firebase (customers + lojas/{cnpj}/clientes) + Planilha (aba Clientes)
+              const sheetClientesList = ((sheetsData && (sheetsData['Clientes'] || sheetsData['Clientes vitrine'])) || []).map((row, idx) => ({
+                id: 'sc-' + idx,
+                uid: '',
+                name: row['NOME'] || row['USUARIO'] || row['CLIENTE'] || 'Cliente (Planilha)',
+                email: (row['EMAIL'] || '').trim().toLowerCase(),
+                cpf: row['CPF'] || '',
+                cpfMasked: maskCpfDisplay(row['CPF'] || ''),
+                phone: row['N° TELEFONE'] || row['N° DE TELEFONE'] || row['TELEFONE'] || '',
+                birthday: row['DATA DE NASCIMENTO'] || '',
+                address: row['ENDEREÇO'] || '',
+                passwordHint: row['DICA DE SENHA'] || row['DICA SENHA'] || '',
+                lastLoginAt: row['ULTIMO ACESSO'] || '',
+                _recordType: 'cliente',
+                _origin: 'planilha',
+              }));
+
+              const customerMap = new Map();
+              sheetClientesList.forEach(c => {
+                const k = c.email || c.name.toLowerCase() || c.id;
+                customerMap.set(k, c);
+              });
+              customers.forEach(c => {
+                const emailKey = (c.email || '').trim().toLowerCase();
+                const k = emailKey || c.uid || c.id;
+                const prev = customerMap.get(k) || {};
+                customerMap.set(k, {
+                  ...prev,
+                  ...c,
+                  id: c.uid || c.id || prev.id,
+                  uid: c.uid || c.id || prev.uid || '',
+                  name: c.name || prev.name || 'Cliente sem nome',
+                  email: emailKey || prev.email || '',
+                  _recordType: 'cliente',
+                  _origin: 'firebase',
                 });
-              })()}
-            </div>
+              });
+
+              const allCustomersRecords = Array.from(customerMap.values()).map(c => {
+                const customerOrdersCount = deals.filter(d =>
+                  (c.uid && d.customerUid === c.uid) ||
+                  (c.email && (d.customerEmail || '').toLowerCase() === c.email.toLowerCase()) ||
+                  (c.name && (d.client || '').toLowerCase() === c.name.toLowerCase())
+                ).length;
+                return { ...c, _ordersCount: customerOrdersCount };
+              }).sort((a, b) => new Date(b.lastLoginAt || b.updatedAt || b.createdAt || 0).getTime() - new Date(a.lastLoginAt || a.updatedAt || a.createdAt || 0).getTime());
+
+              // 2. Pedidos / Vendas (Firestore deals + Planilha Pedidos vitrine)
+              const sheetPedidos = (sheetsData['Pedidos vitrine'] || []).map((row, i) => ({
+                id: 'pv-' + i,
+                client: row['USUARIO'] || '',
+                cpf: row['CPF'] || '',
+                email: row['EMAIL'] || '',
+                address: row['ENDEREÇO'] || '',
+                phone: row['N° DE TEEFONE'] || row['TELEFONE'] || '',
+                date: row['DATA E HORA DO PEDIDO'] || '',
+                products: row['ITEM COMPRADO'] || '',
+                salesperson: row['VENDEDOR ESCOLHIDO'] || '',
+                maxDeliveryDays: row['PRAZO DE ENTREGA'] || '',
+                quantity: row['QUANTIDADE'] || 1,
+                paymentMethod: row['METODO DE PAGAMENTO'] || '',
+                source: 'vitrine',
+                status: row['STATUS DE ENTREGA'] || 'Pendente',
+                shippingStatus: row['STATUS DE ENTREGA'] || 'Aguardando',
+                _recordType: 'pedido',
+                _origin: 'planilha'
+              }));
+
+              const allDealRecords = [
+                ...deals.map(d => ({ ...d, _recordType: 'pedido', _origin: 'firebase' })),
+                ...sheetPedidos,
+              ].sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+
+              const matchCustomer = (c) => {
+                if (!s) return true;
+                return (
+                  (c.name && c.name.toLowerCase().includes(s)) ||
+                  (c.email && c.email.toLowerCase().includes(s)) ||
+                  (c.cpf && String(c.cpf).toLowerCase().includes(s)) ||
+                  (c.cpfMasked && String(c.cpfMasked).toLowerCase().includes(s)) ||
+                  (c.phone && String(c.phone).toLowerCase().includes(s))
+                );
+              };
+
+              const matchDeal = (d) => {
+                if (!s) return true;
+                return (
+                  (d.client && d.client.toLowerCase().includes(s)) ||
+                  (d.customerEmail && d.customerEmail.toLowerCase().includes(s)) ||
+                  (d.email && d.email.toLowerCase().includes(s)) ||
+                  (d.cpf && String(d.cpf).toLowerCase().includes(s)) ||
+                  (d.customerCpf && String(d.customerCpf).toLowerCase().includes(s)) ||
+                  (d.id && d.id.toLowerCase().includes(s)) ||
+                  (d.products && typeof d.products === 'string' && d.products.toLowerCase().includes(s)) ||
+                  (Array.isArray(d.products) && d.products.some(p => (p.name || '').toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s)))
+                );
+              };
+
+              const filteredCustomers = allCustomersRecords.filter(matchCustomer);
+              const filteredDeals = allDealRecords.filter(matchDeal);
+
+              const displayRecords =
+                sistemaFilter === 'clientes'
+                  ? filteredCustomers
+                  : sistemaFilter === 'pedidos'
+                    ? filteredDeals
+                    : [...filteredCustomers, ...filteredDeals];
+
+              return (
+                <>
+                  {/* Abas de filtro da consulta */}
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
+                    {[
+                      { id: 'todos', label: 'Todos', count: filteredCustomers.length + filteredDeals.length },
+                      { id: 'clientes', label: 'Clientes Cadastrados', count: filteredCustomers.length },
+                      { id: 'pedidos', label: 'Pedidos & Vendas', count: filteredDeals.length },
+                    ].map((tab) => {
+                      const active = sistemaFilter === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setSistemaFilter(tab.id)}
+                          style={{
+                            padding: '0.45rem 0.95rem',
+                            borderRadius: '999px',
+                            border: active ? 'none' : '1px solid #e2e8f0',
+                            background: active ? '#FF921C' : '#ffffff',
+                            color: active ? '#ffffff' : '#475569',
+                            fontSize: '0.8rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                          }}
+                        >
+                          <span>{tab.label}</span>
+                          <span style={{ background: active ? 'rgba(255,255,255,0.28)' : '#f1f5f9', color: active ? '#ffffff' : '#334155', fontSize: '0.7rem', padding: '1px 7px', borderRadius: '999px' }}>
+                            {tab.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: '1.25rem' }}>
+                    {displayRecords.length === 0 ? (
+                      <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '3.5rem 1rem', color: '#64748b' }}>
+                        <h4 style={{ margin: '0 0 0.4rem 0', color: '#334155' }}>Nenhum registro encontrado</h4>
+                        <p style={{ margin: 0, fontSize: '0.85rem' }}>
+                          {s ? `Sem resultados para "${sistemaSearch}".` : 'Assim que clientes se cadastrarem na loja ou fizerem pedidos, eles aparecerão aqui automaticamente.'}
+                        </p>
+                      </div>
+                    ) : (
+                      displayRecords.map((rec, idx) => {
+                        if (rec._recordType === 'cliente') {
+                          return (
+                            <div key={`cli-${rec.id || idx}`} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', borderLeft: '4px solid #2563eb' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a', wordBreak: 'break-word' }}>{rec.name}</div>
+                                  <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '2px' }}>
+                                    {rec.lastLoginAt
+                                      ? `Último acesso: ${new Date(rec.lastLoginAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}`
+                                      : rec.createdAt
+                                        ? `Cadastro: ${new Date(rec.createdAt).toLocaleDateString('pt-BR')}`
+                                        : 'Cadastro na loja'}
+                                  </div>
+                                </div>
+                                <span style={{ fontSize: '0.7rem', fontWeight: 700, background: rec._ordersCount > 0 ? '#dcfce7' : '#eff6ff', color: rec._ordersCount > 0 ? '#166534' : '#1d4ed8', padding: '3px 8px', borderRadius: '999px', flexShrink: 0 }}>
+                                  {rec._ordersCount > 0 ? `${rec._ordersCount} compra(s)` : 'Cadastro Loja'}
+                                </span>
+                              </div>
+
+                              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem', borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.83rem', flex: 1 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                                  <span style={{ color: '#64748b' }}>E-mail:</span>
+                                  <strong style={{ color: '#0f172a', textAlign: 'right', wordBreak: 'break-all' }}>{rec.email || 'Não informado'}</strong>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                                  <span style={{ color: '#64748b' }}>CPF:</span>
+                                  <strong style={{ color: '#0f172a' }}>{maskCpfDisplay(rec.cpfMasked || rec.cpf)}</strong>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                                  <span style={{ color: '#64748b' }}>Dica de Senha:</span>
+                                  <strong style={{ color: '#c2410c', fontFamily: 'monospace', letterSpacing: '0.06em' }}>{rec.passwordHint || 'Indisponível (acesso antigo)'}</strong>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                                  <span style={{ color: '#64748b' }}>WhatsApp:</span>
+                                  <strong style={{ color: '#0f172a' }}>{rec.phone || 'Não informado'}</strong>
+                                </div>
+                              </div>
+
+                              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{ flex: 1, padding: '0.48rem 0.6rem', fontSize: '0.78rem' }}
+                                  onClick={() => {
+                                    if (rec.phone) {
+                                      window.open(`https://wa.me/55${String(rec.phone).replace(/\D/g, '')}`, '_blank');
+                                    } else alert('Telefone não informado');
+                                  }}
+                                >
+                                  WhatsApp
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-primary"
+                                  style={{ flex: 1, padding: '0.48rem 0.6rem', fontSize: '0.78rem' }}
+                                  onClick={() => setSystemDetailsModal({ ...rec, client: rec.name })}
+                                >
+                                  Detalhes
+                                </button>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEmailChangeModal({ customer: rec, newEmail: '', sendResetLink: true, loading: false, error: '', success: '' })}
+                                    style={{ width: '100%', padding: '0.48rem 0.7rem', borderRadius: '9px', border: '1px solid rgba(255,146,28,0.4)', background: '#fff7ed', color: '#c2410c', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
+                                  >
+                                    <IconLock size={13} /> Alterar E-mail do Cliente
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        // Card de Pedido / Venda
+                        const deal = rec;
+                        return (
+                          <div key={`ped-${deal.id || idx}`} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', borderLeft: `4px solid ${deal.source === 'vitrine' ? 'var(--primary-color)' : 'var(--warning)'}` }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                              <div>
+                                <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>{deal.client || 'Cliente não informado'}</div>
+                                <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{deal.date ? new Date(deal.date).toLocaleDateString('pt-BR') : ''}</div>
+                              </div>
+                              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: deal._origin === 'planilha' ? '#dcfce7' : '#fff7ed', color: deal._origin === 'planilha' ? '#166534' : '#c2410c', padding: '3px 8px', borderRadius: '999px' }}>
+                                {deal._origin === 'planilha' ? 'Planilha' : 'Pedido #' + String(deal.id || '').slice(-6)}
+                              </span>
+                            </div>
+                            
+                            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem', borderRadius: '10px', flex: 1, fontSize: '0.83rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                <span style={{ color: '#64748b' }}>Status:</span>
+                                <span style={{ fontWeight: 700, color: 'var(--primary-color)' }}>{deal.status}</span>
+                              </div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                <span style={{ color: '#64748b' }}>Entrega:</span>
+                                <span style={{ fontWeight: 700 }}>{deal.shippingStatus || 'Aguardando'}</span>
+                              </div>
+                              {deal.value || deal.total ? (
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span style={{ color: '#64748b' }}>Valor Total:</span>
+                                  <span style={{ fontWeight: 700 }}>R$ {Number(deal.value || deal.total || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
+                                </div>
+                              ) : null}
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '0.5rem' }}>
+                              <button className="btn-secondary" style={{ flex: 1, padding: '0.48rem', fontSize: '0.78rem' }} onClick={() => {
+                                const num = deal.phone || deal.customerPhone;
+                                if (num) {
+                                  const cleanNum = String(num).replace(/\D/g, '');
+                                  window.open(`https://wa.me/55${cleanNum}`, '_blank');
+                                } else alert('Telefone não informado');
+                              }}>WhatsApp</button>
+                              <button className="btn-primary" style={{ flex: 1, padding: '0.48rem', fontSize: '0.78rem' }} onClick={() => { setSystemDetailsModal(deal); if (deal._origin !== 'planilha') updateDoc(doc(db, 'deals', deal.id), { chatViewedByAdmin: true }).catch(console.error); }}>
+                                Detalhes
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </div>
           </div>
         )}
@@ -5798,13 +6397,21 @@ Tenha um dia incrível e cheio de alegrias!`);
       </div>
 
       {systemDetailsModal && (() => {
-        // Enrich deal data with real-time Firebase customers data and spreadsheet data if needed
+        // Enrich deal/customer data with real-time Firebase customers data and spreadsheet data
         const d = systemDetailsModal;
+        const isCustomerOnlyRecord = d._recordType === 'cliente';
         const sheetPedidos = (sheetsData && sheetsData['Pedidos vitrine']) || [];
         const sheetVendas = (sheetsData && sheetsData['Vendas e controle']) || [];
-        const sheetClientes = (sheetsData && sheetsData['Clientes vitrine']) || [];
+        const sheetClientes = (sheetsData && (sheetsData['Clientes'] || sheetsData['Clientes vitrine'])) || [];
         
-        const matchingCustomer = customers.find(c => (c.cpf && (c.cpf === d.cpf || c.cpf === d.customerCpf)) || (c.name && c.name.toLowerCase() === (d.client || '').toLowerCase()));
+        const matchingCustomer = isCustomerOnlyRecord
+          ? d
+          : customers.find(c =>
+              (d.customerUid && (c.uid === d.customerUid || c.id === d.customerUid)) ||
+              (d.customerEmail && c.email && c.email.toLowerCase() === d.customerEmail.toLowerCase()) ||
+              (c.cpf && (c.cpf === d.cpf || c.cpf === d.customerCpf)) ||
+              (c.name && c.name.toLowerCase() === (d.client || '').toLowerCase())
+            );
         const matchingSheet = sheetPedidos.find(row => 
           (row['CPF'] && d.cpf && row['CPF'] === d.cpf) ||
           (row['CPF'] && d.customerCpf && row['CPF'] === d.customerCpf) ||
@@ -5812,57 +6419,123 @@ Tenha um dia incrível e cheio de alegrias!`);
         ) || sheetClientes.find(row => 
           (row['CPF'] && d.cpf && row['CPF'] === d.cpf) ||
           (row['CPF'] && d.customerCpf && row['CPF'] === d.customerCpf) ||
+          (row['EMAIL'] && (d.email || d.customerEmail) && row['EMAIL'].toLowerCase() === (d.email || d.customerEmail).toLowerCase()) ||
           (row['NOME'] && d.client && row['NOME'].toLowerCase() === d.client.toLowerCase())
         ) || sheetVendas.find(row => 
           (row['NOME DOS CLIENTES'] && d.client && row['NOME DOS CLIENTES'].toLowerCase() === d.client.toLowerCase())
         );
+
+        const customerDealsHistory = isCustomerOnlyRecord
+          ? deals.filter(dl =>
+              (d.uid && dl.customerUid === d.uid) ||
+              (d.email && (dl.customerEmail || '').toLowerCase() === d.email.toLowerCase()) ||
+              (d.name && (dl.client || '').toLowerCase() === d.name.toLowerCase())
+            )
+          : [];
         
         const enriched = {
           ...d,
           email: d.email || d.customerEmail || (matchingCustomer && matchingCustomer.email) || (matchingSheet && matchingSheet['EMAIL']) || 'Não informado',
-          address: d.address || (matchingCustomer && matchingCustomer.address) || (matchingSheet && matchingSheet['ENDEREÇO']) || 'Não informado',
-          phone: d.phone || d.customerPhone || (matchingCustomer && matchingCustomer.phone) || (matchingSheet && (matchingSheet['N° DE TEEFONE'] || matchingSheet['TELEFONE'])) || 'Não informado',
+          passwordHint: d.passwordHint || (matchingCustomer && matchingCustomer.passwordHint) || (matchingSheet && (matchingSheet['DICA DE SENHA'] || matchingSheet['DICA SENHA'])) || '',
+          address: d.address || (matchingCustomer && [matchingCustomer.address, matchingCustomer.neighborhood, matchingCustomer.city, matchingCustomer.state].filter(Boolean).join(', ')) || (matchingSheet && matchingSheet['ENDEREÇO']) || 'Não informado',
+          phone: d.phone || d.customerPhone || (matchingCustomer && matchingCustomer.phone) || (matchingSheet && (matchingSheet['N° DE TEEFONE'] || matchingSheet['N° TELEFONE'] || matchingSheet['TELEFONE'])) || 'Não informado',
           birthday: d.birthday || (matchingCustomer && (matchingCustomer.birthday || matchingCustomer.birthDate)) || (matchingSheet && (matchingSheet['DATA DE NASCIMENTO'] || matchingSheet['Nascimento/Aniversário'])) || '',
           salesperson: d.salesperson || (matchingSheet && matchingSheet['VENDEDOR ESCOLHIDO']) || 'Nenhum / Auto-atendimento',
           paymentMethod: d.paymentMethod || d.checkoutMethod || (matchingSheet && matchingSheet['METODO DE PAGAMENTO']) || 'Não informado',
           maxDeliveryDays: d.maxDeliveryDays || (matchingSheet && matchingSheet['PRAZO DE ENTREGA']) || '',
           shippingStatus: d.shippingStatus || (matchingSheet && matchingSheet['STATUS DE ENTREGA']) || 'Aguardando',
         };
+        const customerForEmailEdit = matchingCustomer || {
+          uid: d.customerUid || d.uid || '',
+          id: d.customerUid || d.uid || d.id || '',
+          name: enriched.client || d.name || 'Cliente',
+          email: enriched.email !== 'Não informado' ? enriched.email : '',
+        };
         return (
         <div className="modal-overlay" style={{ zIndex: 1200 }}>
           <div className="modal-content glass-panel" style={{ maxWidth: '900px', width: '95%', maxHeight: '90vh', overflowY: 'auto' }}>
             <div className="modal-header" style={{ borderBottom: '1px solid var(--glass-border)', paddingBottom: '1rem', marginBottom: '1.5rem' }}>
-              <h2>Detalhes do Pedido #{(d.id || 'N/A').slice(-6).toUpperCase()}</h2>
+              <h2>{isCustomerOnlyRecord ? `Ficha do Cliente — ${enriched.client || d.name}` : `Detalhes do Pedido #${(d.id || 'N/A').slice(-6).toUpperCase()}`}</h2>
               <button className="close-btn" onClick={() => setSystemDetailsModal(null)}>×</button>
             </div>
             
-            <div className="system-details-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginBottom: '2rem' }}>
-              <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.5rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
+            <div className="system-details-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem', marginBottom: '1.5rem' }}>
+              <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
                 <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Dados do Cliente</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem' }}>
                   <div><strong>Nome:</strong> {enriched.client || (matchingCustomer && matchingCustomer.name) || 'Não informado'}</div>
                   <div><strong>CPF/CNPJ:</strong> {maskCpfDisplay(enriched.cpfMasked || enriched.cpf || enriched.customerCpf)}</div>
-                  <div><strong>E-mail:</strong> {enriched.email}</div>
-                  <div><strong>Telefone:</strong> {enriched.phone}</div>
+                  <div><strong>E-mail de Cadastro:</strong> {enriched.email}</div>
+                  <div>
+                    <strong>Dica de Senha:</strong>{' '}
+                    <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#c2410c', background: '#fff7ed', padding: '2px 8px', borderRadius: '6px' }}>
+                      {enriched.passwordHint || 'Indisponível (acesso anterior)'}
+                    </span>
+                  </div>
+                  <div><strong>Telefone / WhatsApp:</strong> {enriched.phone}</div>
                   <div><strong>Nascimento:</strong> {enriched.birthday ? new Date(enriched.birthday + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não informado'}</div>
                   <div><strong>Endereço:</strong> {enriched.address}</div>
+                  {enriched.lastLoginAt && (
+                    <div><strong>Último Acesso na Loja:</strong> {new Date(enriched.lastLoginAt).toLocaleString('pt-BR')}</div>
+                  )}
                 </div>
+
+                {isAdmin && (
+                  <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px dashed #cbd5e1' }}>
+                    <button
+                      type="button"
+                      onClick={() => setEmailChangeModal({ customer: customerForEmailEdit, newEmail: '', sendResetLink: true, loading: false, error: '', success: '' })}
+                      style={{ width: '100%', padding: '0.6rem 0.9rem', borderRadius: '10px', border: '1px solid rgba(255,146,28,0.45)', background: '#fff7ed', color: '#9a3412', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+                    >
+                      <IconLock size={14} /> Alterar E-mail de Acesso (Admin)
+                    </button>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.35rem', lineHeight: 1.35 }}>
+                      Segurança da informação: confirme a identidade do cliente no WhatsApp antes de trocar o e-mail.
+                    </div>
+                  </div>
+                )}
               </div>
               
-              <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.5rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
-                <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Detalhes do Pedido</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <div><strong>Data e Hora:</strong> {enriched.date ? new Date(enriched.date).toLocaleString('pt-BR') : 'Não informado'}</div>
-                  <div><strong>Origem:</strong> {enriched.source === 'vitrine' ? 'Online (Vitrine Virtual)' : 'Venda Física (Balcão/CRM)'}</div>
-                  <div><strong>Vendedor:</strong> {enriched.salesperson}</div>
-                  <div><strong>Prazo de Entrega:</strong> {enriched.maxDeliveryDays ? enriched.maxDeliveryDays + ' dias úteis' : 'Não aplicável'}</div>
-                  <div><strong>Status do Pedido:</strong> <span style={{ fontWeight: 'bold', color: 'var(--primary-color)' }}>{enriched.status}</span></div>
-                  <div><strong>Status de Entrega:</strong> {enriched.shippingStatus}</div>
+              {!isCustomerOnlyRecord ? (
+                <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
+                  <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Detalhes do Pedido</h3>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem' }}>
+                    <div><strong>Data e Hora:</strong> {enriched.date ? new Date(enriched.date).toLocaleString('pt-BR') : 'Não informado'}</div>
+                    <div><strong>Origem:</strong> {enriched.source === 'vitrine' ? 'Online (Vitrine Virtual)' : 'Venda Física (Balcão/CRM)'}</div>
+                    <div><strong>Vendedor:</strong> {enriched.salesperson}</div>
+                    <div><strong>Prazo de Entrega:</strong> {enriched.maxDeliveryDays ? enriched.maxDeliveryDays + ' dias úteis' : 'Não aplicável'}</div>
+                    <div><strong>Status do Pedido:</strong> <span style={{ fontWeight: 'bold', color: 'var(--primary-color)' }}>{enriched.status}</span></div>
+                    <div><strong>Status de Entrega:</strong> {enriched.shippingStatus}</div>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
+                  <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Histórico de Compras ({customerDealsHistory.length})</h3>
+                  {customerDealsHistory.length === 0 ? (
+                    <p style={{ fontSize: '0.86rem', color: '#64748b', margin: 0 }}>
+                      Este cliente já acessou e cadastrou-se na loja online, mas ainda não concluiu nenhum pedido.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                      {customerDealsHistory.map(cd => (
+                        <div key={cd.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.65rem 0.8rem', fontSize: '0.82rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                            <span>Pedido #{String(cd.id).slice(-6)}</span>
+                            <span style={{ color: '#059669' }}>R$ {Number(cd.value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                          </div>
+                          <div style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '2px' }}>
+                            {cd.date ? new Date(cd.date).toLocaleDateString('pt-BR') : ''} · {cd.paymentMethod || 'Online'} · {cd.shippingStatus || cd.status}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.5rem', borderRadius: '1rem', border: '1px solid var(--glass-border)', marginBottom: '2rem' }}>
+            {!isCustomerOnlyRecord && (
+            <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)', marginBottom: '1.5rem' }}>
               <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Pagamento e Produtos</h3>
               <div style={{ marginBottom: '1rem' }}>
                 <strong>Método de Pagamento:</strong> {enriched.paymentMethod}
@@ -5909,15 +6582,91 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <p style={{ color: 'var(--text-secondary)' }}>Nenhum produto listado neste pedido.</p>
               )}
             </div>
+            )}
 
-            <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '2rem' }}>
-              <button className="btn-secondary" onClick={() => window.print()} style={{ padding: '0.75rem 2rem' }}>Imprimir Recibo</button>
-              <button className="btn-primary" onClick={() => setSystemDetailsModal(null)} style={{ padding: '0.75rem 3rem' }}>Fechar</button>
+            <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '1.5rem' }}>
+              {!isCustomerOnlyRecord && <button className="btn-secondary" onClick={() => window.print()} style={{ padding: '0.75rem 1.75rem' }}>Imprimir Recibo</button>}
+              <button className="btn-primary" onClick={() => setSystemDetailsModal(null)} style={{ padding: '0.75rem 2.5rem' }}>Fechar</button>
             </div>
           </div>
         </div>
         );
       })()}
+
+      {/* Modal Seguro de Alteração de E-mail do Cliente — EXCLUSIVO ADMINISTRADOR */}
+      {emailChangeModal && isAdmin && (
+        <div className="modal-overlay" style={{ zIndex: 1450 }}>
+          <div className="modal-content glass-panel" style={{ maxWidth: '480px', width: '94%', padding: '1.5rem', borderRadius: '16px', background: '#ffffff' }}>
+            <div className="modal-header" style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '0.85rem', marginBottom: '1rem' }}>
+              <h2 style={{ margin: 0, fontSize: '1.08rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <IconLock size={18} style={{ color: '#FF921C' }} /> Alterar E-mail do Cliente
+              </h2>
+              <button className="close-btn" onClick={() => setEmailChangeModal(null)}>×</button>
+            </div>
+
+            <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '10px', padding: '0.75rem 0.9rem', fontSize: '0.78rem', color: '#9a3412', marginBottom: '1rem', lineHeight: 1.45 }}>
+              <strong>Segurança da Informação:</strong> esta ação é restrita a Administradores. Confirme antes com o cliente via WhatsApp o nome, CPF ou dica de senha para evitar acesso indevido.
+            </div>
+
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem 0.9rem', fontSize: '0.82rem', marginBottom: '1rem' }}>
+              <div><strong>Cliente:</strong> {emailChangeModal.customer.name || 'Cliente'}</div>
+              <div style={{ marginTop: '3px' }}><strong>E-mail atual:</strong> {emailChangeModal.customer.email || 'Não informado'}</div>
+              {emailChangeModal.customer.passwordHint && (
+                <div style={{ marginTop: '3px' }}><strong>Dica de senha:</strong> <span style={{ fontFamily: 'monospace', color: '#c2410c', fontWeight: 700 }}>{emailChangeModal.customer.passwordHint}</span></div>
+              )}
+            </div>
+
+            {emailChangeModal.error && (
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: '10px', padding: '0.7rem 0.85rem', fontSize: '0.8rem', marginBottom: '0.9rem' }}>
+                {emailChangeModal.error}
+              </div>
+            )}
+
+            {emailChangeModal.success ? (
+              <div>
+                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: '10px', padding: '0.85rem 0.95rem', fontSize: '0.83rem', marginBottom: '1rem', lineHeight: 1.45 }}>
+                  {emailChangeModal.success}
+                </div>
+                <button type="button" className="btn-primary" style={{ width: '100%' }} onClick={() => setEmailChangeModal(null)}>
+                  Concluir
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleAdminChangeCustomerEmail}>
+                <div className="form-group">
+                  <label>Novo E-mail informado pelo cliente</label>
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    placeholder="novo.email@exemplo.com"
+                    value={emailChangeModal.newEmail}
+                    onChange={e => setEmailChangeModal(prev => ({ ...prev, newEmail: e.target.value, error: '' }))}
+                  />
+                </div>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', color: '#334155', marginBottom: '1.1rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!emailChangeModal.sendResetLink}
+                    onChange={e => setEmailChangeModal(prev => ({ ...prev, sendResetLink: e.target.checked }))}
+                  />
+                  <span>Enviar e-mail personalizado para o cliente criar uma nova senha no novo endereço</span>
+                </label>
+
+                <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>
+                  <button type="button" className="btn-secondary" onClick={() => setEmailChangeModal(null)} disabled={emailChangeModal.loading}>
+                    Cancelar
+                  </button>
+                  <button type="submit" className="btn-primary" disabled={emailChangeModal.loading}>
+                    {emailChangeModal.loading ? 'Atualizando...' : 'Confirmar Troca de E-mail'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
       {isModalOpen && (
         <div className="modal-overlay">
           <div className="modal-content glass-panel" style={{ maxHeight: '90vh', overflowY: 'auto' }}>

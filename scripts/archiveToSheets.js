@@ -35,6 +35,12 @@ const DIRETORIO_DE_CAMPOS = {
   "N° DE TEEFONE": ["phone", "customerPhone"], // Corrigindo typo
   "TELEFONE": ["phone", "customerPhone"],
   "EMAIL": ["email"],
+  "E-MAIL": ["email"],
+  "DICA DE SENHA": ["passwordHint"],
+  "DICA SENHA": ["passwordHint"],
+  "SENHA": ["passwordHint"],
+  "ULTIMO ACESSO": ["lastLoginAt", "updatedAt", "createdAt"],
+  "ÚLTIMO ACESSO": ["lastLoginAt", "updatedAt", "createdAt"],
   "DATA DE NASCIMENTO": ["birthDate", "birthday"],
   "COMPRAS": ["totalPurchases", "purchases"],
   "ENDEREÇO": ["address", "fullAddress"],
@@ -225,8 +231,10 @@ function enriquecerDados(col, doc) {
 
     if (customer) {
       doc.email = doc.email || customer.email || '';
-      doc.cpf = doc.cpf || doc.customerCpf || customer.cpf || '';
+      doc.cpf = doc.cpf || doc.customerCpf || customer.cpfMasked || customer.cpf || '';
       doc.phone = doc.phone || customer.phone || '';
+      doc.passwordHint = doc.passwordHint || customer.passwordHint || '';
+      doc.lastLoginAt = doc.lastLoginAt || customer.lastLoginAt || '';
       doc.address = doc.address || [customer.address, customer.neighborhood, customer.city, customer.state, customer.zip].filter(Boolean).join(', ') || '';
       doc.birthDate = doc.birthDate || customer.birthDate || customer.birthday || '';
     }
