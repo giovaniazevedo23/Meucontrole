@@ -8,6 +8,7 @@ build/
 .env.*
 *.jks
 *.keystore
+*firebase-adminsdk*.json
 android-apps/geste-release.jks
 android-apps/apks/
 android-apps/*/build/
