@@ -3030,16 +3030,32 @@ Tenha um dia incrível e cheio de alegrias!`);
                             required
                             placeholder="ex: minha-loja"
                             value={loginData.companySlug || ''}
-                            onChange={e => setLoginData({
-                              ...loginData,
-                              companySlug: slugifyStoreName(e.target.value),
-                              companySlugManuallyEdited: true,
-                            })}
+                            onChange={e => {
+                              const typingSlug = String(e.target.value || '')
+                                .normalize('NFD')
+                                .replace(/[\u0300-\u036f]/g, '')
+                                .toLowerCase()
+                                .replace(/[^a-z0-9-]+/g, '-')
+                                .replace(/--+/g, '-')
+                                .replace(/^-+/, '')
+                                .slice(0, 36);
+                              setLoginData(prev => ({
+                                ...prev,
+                                companySlug: typingSlug,
+                                companySlugManuallyEdited: true,
+                              }));
+                            }}
+                            onBlur={() => setLoginData(prev => ({ ...prev, companySlug: slugifyStoreName(prev.companySlug || prev.company) }))}
                           />
-                          <div style={{ marginTop: '0.45rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.75rem', fontSize: '0.75rem', color: '#475569', lineHeight: 1.5 }}>
-                            <div>Link da Loja (Instagram/Bio): <strong style={{ color: '#c2410c' }}>geste.app.br/loja/{loginData.companySlug || 'sua-loja'}</strong></div>
-                            <div>Subdomínio dedicado: <strong style={{ color: '#0f172a' }}>{loginData.companySlug || 'sua-loja'}.geste.app.br</strong></div>
-                          </div>
+                          {(() => {
+                            const previewSlug = slugifyStoreName(loginData.companySlug || loginData.company) || 'sua-loja';
+                            return (
+                              <div translate="no" className="notranslate" style={{ marginTop: '0.45rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.75rem', fontSize: '0.75rem', color: '#475569', lineHeight: 1.5 }}>
+                                <div>Link da Loja (Instagram/Bio): <strong style={{ color: '#c2410c' }}>{`geste.app.br/loja/${previewSlug}`}</strong></div>
+                                <div>Link da Equipe (Vendedores): <strong style={{ color: '#0f172a' }}>{`painel.geste.app.br/?empresa=${previewSlug}`}</strong></div>
+                              </div>
+                            );
+                          })()}
                         </div>
                         <div className="form-group" style={{ marginBottom: '1.5rem' }}>
                           <label>CNPJ da Empresa</label>
