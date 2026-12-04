@@ -686,6 +686,8 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [teamUsers, setTeamUsers] = useState([]);
   const [newCompany, setNewCompany] = useState({ name: '', cnpj: '' });
   const isAdmin = currentUser?.role === 'Administrador';
+  const isSubAdmin = currentUser?.role === 'Subadministrador';
+  const isManager = isAdmin || isSubAdmin;
   const pendingApprovals = teamUsers.filter(u => u.approved === false);
 
   // Subdomínio / Link Exclusivo Multi-Tenant da Empresa
@@ -2550,7 +2552,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   const exportToExcel = () => {
-    if (!isAdmin) return alert('Permissão negada: apenas Administradores podem exportar a base completa de clientes e vendas.');
+    if (!isManager) return alert('Permissão negada: apenas Administradores e Subadministradores podem exportar a base completa de clientes e vendas.');
     const data = deals.filter(d => d.archived);
     if (data.length === 0) {
       alert("Nenhum negócio (Ganho ou Perdido) disponível para exportação..");
@@ -3516,7 +3518,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       const userRef = doc(db, 'users', cleanEmail);
       const updatedFields = {
         name: (tempProfile.name || '').trim() || currentUser.name,
-        role: tempProfile.role || currentUser.role || 'Vendedor',
+        role: currentUser.role || 'Vendedor',
         company: (tempProfile.company || '').trim() || currentUser.company,
         companyCnpj: tempProfile.companyCnpj || '',
         cnpj: tempProfile.companyCnpj || ''
@@ -4541,17 +4543,45 @@ Tenha um dia incrível e cheio de alegrias!`);
 
                 <div className="form-group">
                   <label>Função / Cargo</label>
-                  <select
-                    value={tempProfile.role}
-                    onChange={(e) => setTempProfile({ ...tempProfile, role: e.target.value })}
-                    className="profile-select-input"
-                  >
-                    <option value="Administrador">Administrador</option>
-                    <option value="Gerente">Gerente</option>
-                    <option value="Vendedor">Vendedor</option>
-                    <option value="Estoque">Estoque</option>
-                  </select>
+                  <input
+                    type="text"
+                    value={currentUser.role || 'Vendedor'}
+                    disabled
+                    style={{ backgroundColor: '#f1f5f9', color: '#475569', fontWeight: 700, cursor: 'not-allowed' }}
+                  />
+                  <span style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '3px', display: 'block' }}>
+                    {isAdmin
+                      ? 'Gerencie cargos (Vendedor, Subadministrador e Administrador) em Sistema → Equipe.'
+                      : 'Somente o Administrador da empresa pode alterar cargos.'}
+                  </span>
                 </div>
+
+                {isManager && (() => {
+                  const slug = effectiveCompanySlug || 'minha-loja';
+                  const storeUrl = `https://geste.app.br/loja/${slug}`;
+                  const teamUrl = `https://painel.geste.app.br/?empresa=${slug}`;
+                  return (
+                    <div className="form-group" style={{ gridColumn: '1 / -1', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.9rem 1rem' }}>
+                      <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#c2410c', marginBottom: '0.45rem' }}>
+                        Link Exclusivo da Sua Loja & Equipe
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.82rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span translate="no" className="notranslate"><strong>Loja (Clientes / Instagram):</strong> <span style={{ color: '#c2410c', fontWeight: 700 }}>{storeUrl}</span></span>
+                          <div style={{ display: 'flex', gap: '0.35rem' }}>
+                            <button type="button" className="btn-primary" style={{ padding: '0.32rem 0.7rem', fontSize: '0.74rem', borderRadius: '8px' }} onClick={() => handleCopyExclusiveLink(storeUrl, 'Link da Loja')}>Copiar</button>
+                            <button type="button" className="btn-secondary" style={{ padding: '0.32rem 0.65rem', fontSize: '0.74rem', borderRadius: '8px', background: '#fff' }} onClick={() => window.open(storeUrl, '_blank')}>Abrir</button>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span translate="no" className="notranslate"><strong>Equipe (Vendedores):</strong> <span style={{ color: '#0f172a', fontWeight: 700 }}>{teamUrl}</span></span>
+                          <button type="button" className="btn-secondary" style={{ padding: '0.32rem 0.7rem', fontSize: '0.74rem', borderRadius: '8px', background: '#fff' }} onClick={() => handleCopyExclusiveLink(teamUrl, 'Link da Equipe')}>Copiar</button>
+                        </div>
+                      </div>
+                      {copiedLinkMsg && <div style={{ marginTop: '0.45rem', fontSize: '0.76rem', fontWeight: 700, color: '#15803d' }}>{copiedLinkMsg}</div>}
+                    </div>
+                  );
+                })()}
 
                 <div className="form-group">
                   <label>Nome da Empresa (Loja)</label>
@@ -5195,7 +5225,24 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         )}
 
-        {activeTab === 'relatorios' && !isTabLocked('relatorios') && (() => {
+        {activeTab === 'relatorios' && !isTabLocked('relatorios') && !isManager && (
+          <div className="glass-panel" style={{ padding: '2.5rem 1.5rem', borderRadius: '1rem', textAlign: 'center', maxWidth: '560px', margin: '1rem auto' }}>
+            <div style={{ width: '54px', height: '54px', borderRadius: '16px', background: '#fff7ed', color: '#ea580c', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: '0.85rem' }}>
+              <IconLock size={24} />
+            </div>
+            <h3 style={{ margin: '0 0 0.45rem', color: '#0f172a', fontSize: '1.15rem', fontWeight: 800 }}>
+              Acesso Gerencial (Relatórios & Detalhamento)
+            </h3>
+            <p style={{ margin: '0 0 1.25rem', fontSize: '0.88rem', color: '#64748b', lineHeight: 1.55 }}>
+              Os relatórios gerenciais, Curva ABC e indicadores detalhados são exclusivos para <strong>Administrador</strong> e <strong>Subadministrador</strong>. Caso precise deste acesso, solicite ao Administrador da empresa para atualizar o seu cargo em <strong>Sistema → Equipe</strong>.
+            </p>
+            <button type="button" className="btn-primary" onClick={() => setActiveTab('estoque')}>
+              Voltar ao Estoque
+            </button>
+          </div>
+        )}
+
+        {activeTab === 'relatorios' && !isTabLocked('relatorios') && isManager && (() => {
           // Calculate ABC Curve data
           const totalInventoryValue = items.reduce((sum, item) => sum + ((item.quantity || 0) * item.price), 0);
           let accumulatedValue = 0;
@@ -6122,11 +6169,11 @@ Tenha um dia incrível e cheio de alegrias!`);
             {/* Painel de Equipe, Cargos (RBAC) e Aprovações — exclusivo Administrador */}
             {isAdmin && (
               <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.9rem' }}>
                   <div>
                     <h3 style={{ margin: 0, color: 'var(--text-primary)' }}>Equipe, Cargos e Aprovações</h3>
                     <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                      Controle quem pode acessar os dados da empresa <strong>{currentUser.company}</strong> e defina permissões (Administrador vs. Vendedor).
+                      Veja todos os vendedores e gestores de <strong>{currentUser.company}</strong> e defina quem é <strong>Vendedor</strong>, <strong>Subadministrador</strong> ou <strong>Administrador</strong>.
                     </p>
                   </div>
                   {pendingApprovals.length > 0 && (
@@ -6136,10 +6183,29 @@ Tenha um dia incrível e cheio de alegrias!`);
                   )}
                 </div>
 
+                {/* Legenda clara das permissões por cargo */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.6rem', marginBottom: '1rem', fontSize: '0.75rem' }}>
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.75rem' }}>
+                    <strong style={{ color: '#334155' }}>Vendedor:</strong> <span style={{ color: '#64748b' }}>Produtos, Estoque, Movimentações, Compras, Vendas/CRM, Pedidos e Chat.</span>
+                  </div>
+                  <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '0.6rem 0.75rem' }}>
+                    <strong style={{ color: '#1d4ed8' }}>Subadministrador:</strong> <span style={{ color: '#3b82f6' }}>Tudo do Vendedor + Relatórios, Curva ABC, Exportação Excel/PDF e links da loja.</span>
+                  </div>
+                  <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '10px', padding: '0.6rem 0.75rem' }}>
+                    <strong style={{ color: '#c2410c' }}>Administrador:</strong> <span style={{ color: '#9a3412' }}>Controle total: Relatórios, Equipe/Cargos, Planos, Links e Troca de e-mail de clientes.</span>
+                  </div>
+                </div>
+
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   {teamUsers.map(member => {
                     const isSelf = (member.email || member.id).toLowerCase() === (currentUser.email || '').toLowerCase();
                     const isPending = member.approved === false;
+                    const memberRole = member.role || 'Vendedor';
+                    const roleBadgeStyle = memberRole === 'Administrador'
+                      ? { background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' }
+                      : memberRole === 'Subadministrador'
+                        ? { background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }
+                        : { background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' };
                     return (
                       <div
                         key={member.id}
@@ -6158,6 +6224,9 @@ Tenha um dia incrível e cheio de alegrias!`);
                         <div style={{ minWidth: '180px', flex: 1 }}>
                           <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#111827', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                             <span>{member.name}</span>
+                            <span style={{ fontSize: '0.69rem', padding: '0.12rem 0.5rem', borderRadius: '999px', fontWeight: 700, ...roleBadgeStyle }}>
+                              {memberRole}
+                            </span>
                             {isSelf && <span style={{ fontSize: '0.7rem', background: '#e0f2fe', color: '#0369a1', padding: '0.1rem 0.45rem', borderRadius: '999px' }}>Você</span>}
                             {isPending ? (
                               <span style={{ fontSize: '0.7rem', background: '#ffedd5', color: '#c2410c', padding: '0.1rem 0.5rem', borderRadius: '999px', fontWeight: 700 }}>Aguardando Aprovação</span>
@@ -6173,11 +6242,12 @@ Tenha um dia incrível e cheio de alegrias!`);
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                           {!isSelf && (
                             <select
-                              value={member.role || 'Vendedor'}
+                              value={memberRole}
                               onChange={e => handleChangeMemberRole(member.id, e.target.value)}
                               style={{ padding: '0.4rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.8rem', fontWeight: 600 }}
                             >
                               <option value="Vendedor">Vendedor</option>
+                              <option value="Subadministrador">Subadministrador</option>
                               <option value="Administrador">Administrador</option>
                             </select>
                           )}
@@ -8232,15 +8302,12 @@ Tenha um dia incrível e cheio de alegrias!`);
 
             <div className="form-group" style={{ marginTop: '1rem' }}>
               <label>Sua Função</label>
-              <select 
-                value={tempProfile.role}
-                onChange={(e) => setTempProfile({...tempProfile, role: e.target.value})}
-              >
-                <option value="Administrador">Administrador</option>
-                <option value="Gerente">Gerente</option>
-                <option value="Vendedor">Vendedor</option>
-                <option value="Estoque">Estoque</option>
-              </select>
+              <input
+                type="text"
+                value={currentUser.role || 'Vendedor'}
+                disabled
+                style={{ backgroundColor: '#f1f5f9', color: '#475569', fontWeight: 700, cursor: 'not-allowed' }}
+              />
             </div>
 
             <div className="form-group" style={{ marginTop: '1rem' }}>

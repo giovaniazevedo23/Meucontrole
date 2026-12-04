@@ -77,7 +77,11 @@ service cloud.firestore {
       );
       allow create: if isSignedIn() && emailDoc.lower() == userEmail();
       allow update: if isSignedIn() && (
-        emailDoc.lower() == userEmail() ||
+        (
+          emailDoc.lower() == userEmail() &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.approved == resource.data.approved
+        ) ||
         (isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj())
       );
       allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
