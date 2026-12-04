@@ -3053,7 +3053,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                             const previewSlug = slugifyStoreName(loginData.companySlug || loginData.company) || 'sua-loja';
                             return (
                               <div translate="no" className="notranslate" style={{ marginTop: '0.45rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.75rem', fontSize: '0.75rem', color: '#475569', lineHeight: 1.5 }}>
-                                <div>Link da Loja (Instagram/Bio): <strong style={{ color: '#c2410c' }}>{`geste.app.br/loja/${previewSlug}`}</strong></div>
+                                <div>Subdomínio da Loja (Instagram/Bio): <strong style={{ color: '#c2410c' }}>{`https://${previewSlug}.geste.app.br`}</strong></div>
                                 <div>Link da Equipe (Vendedores): <strong style={{ color: '#0f172a' }}>{`painel.geste.app.br/?empresa=${previewSlug}`}</strong></div>
                               </div>
                             );
@@ -4558,7 +4558,7 @@ Tenha um dia incrível e cheio de alegrias!`);
 
                 {isManager && (() => {
                   const slug = effectiveCompanySlug || 'minha-loja';
-                  const storeUrl = `https://geste.app.br/loja/${slug}`;
+                  const storeUrl = `https://${slug}.geste.app.br`;
                   const teamUrl = `https://painel.geste.app.br/?empresa=${slug}`;
                   return (
                     <div className="form-group" style={{ gridColumn: '1 / -1', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.9rem 1rem' }}>
@@ -6296,7 +6296,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             {/* Links Exclusivos & Subdomínio da Loja — exclusivo Administrador */}
             {isAdmin && (() => {
               const currentSlug = effectiveCompanySlug || 'minha-loja';
-              const storeDirectUrl = `https://geste.app.br/loja/${currentSlug}`;
+              const storeDirectUrl = `https://${currentSlug}.geste.app.br`;
               const teamDirectUrl = `https://painel.geste.app.br/?empresa=${currentSlug}`;
               const customSubdomain = `${currentSlug}.geste.app.br`;
               return (
