@@ -65,8 +65,9 @@ Para manter o código **limpo, leve e 100% seguro**, arquivos reconstruíveis e 
 | :--- | :--- | :--- |
 | **Banco de Dados e Login (Firebase)** | `frontend/src/firebase.js` e `cPRODUTOS-CONTROLE/src/firebase.js` | Linhas `5–13`: substitua `firebaseConfig` pelas chaves do seu projeto Firebase. |
 | **Regras de Segurança (Firestore)** | `firestore.rules` | Copie tudo e publique em *Firebase Console → Firestore Database → Regras*. |
-| **Chave Pública do Mercado Pago (Cartão)** | `cPRODUTOS-CONTROLE/src/App.jsx` | Linha `2590`: altere `const MP_PUBLIC_KEY = 'APP_USR-...'` para a Public Key da sua conta. |
-| **Chave Privada do Mercado Pago (PIX/API)** | Painel do **Render** (serviço da Loja/API) | Menu *Environment* → defina `MP_ACCESS_TOKEN` e `MP_WEBHOOK_SECRET`. |
+| **Chave Pública Padrão (Cartão — fallback da plataforma)** | `cPRODUTOS-CONTROLE/src/App.jsx` | Linha `2598`: altere `const MP_PUBLIC_KEY = 'APP_USR-...'` para a Public Key padrão da sua plataforma. *(Lojas com conta própria cadastrada usam automaticamente a Public Key da própria loja!)* |
+| **Chave Privada da Plataforma (Planos/Upgrades + fallback)** | Painel do **Render** (serviço da Loja/API) | Menu *Environment* → defina `MP_ACCESS_TOKEN`, `DATA_ENCRYPTION_KEY` e `FIREBASE_SERVICE_ACCOUNT_JSON`. |
+| **Conta Bancária / Mercado Pago de cada Loja (Multi-Tenant)** | **Direto na interface do GESTE Gestão (sem código!)** | No cadastro de nova empresa (opcional) ou em **Sistema → Recebimentos & Conta Bancária da Loja (PIX e Cartão)** — cada loja cola sua própria `Public Key` e `Access Token`. |
 | **E-mails (Código OTP, Recibos, Nova Senha)** | `frontend/src/App.jsx` e `cPRODUTOS-CONTROLE/src/App.jsx` | Busque por `service_n2k30o9`, `template_tht2nks` e `mNLHg4WMPI_KmzA8c` e troque pelas credenciais da sua conta **EmailJS**. |
 | **Planos, Nomes e Preços Mensais/Licença** | `frontend/src/App.jsx` | A partir da linha `187`: edite o array `GESTE_PLANS` (nomes, preços, limites de usuários e módulos liberados). |
 | **Domínio Oficial da Plataforma** | `cPRODUTOS-CONTROLE/server.js`, `frontend/src/App.jsx` e `cPRODUTOS-CONTROLE/src/App.jsx` | Substitua `geste.app.br` e `painel.geste.app.br` pelo seu domínio em `ALLOWED_RESET_ORIGINS`, URLs de API e links exibidos no painel. |
@@ -104,36 +105,37 @@ Hoje o sistema utiliza o **Checkout Transparente do Mercado Pago** (o cliente pa
 
 ---
 
-### 4.2. Como funciona para MÚLTIPLAS LOJAS com bancos/contas Mercado Pago individuais
+### 4.2. Recebimentos individuais por loja (Multi-Tenant — JÁ INTEGRADO NA PLATAFORMA!)
 
-Quando várias empresas se hospedam na plataforma GESTE, cada loja quer receber o dinheiro das suas próprias vendas **diretamente na sua própria conta bancária / Mercado Pago**, enquanto o dono da plataforma recebe apenas as assinaturas/licenças (ou uma taxa por venda).
+Quando várias empresas se hospedam na plataforma GESTE, **cada loja já pode cadastrar sua própria conta do Mercado Pago diretamente dentro do painel, sem precisar tocar em uma única linha de código**, recebendo 100% do dinheiro das suas vendas (PIX e Cartão) diretamente na sua própria conta bancária — enquanto o dono da plataforma continua recebendo os pagamentos de **Planos e Upgrades** na conta global `MP_ACCESS_TOKEN` do servidor.
 
-> **Estado atual do código entregue:** hoje todas as vendas passam pelo `MP_ACCESS_TOKEN` global configurado no servidor (`cPRODUTOS-CONTROLE/server.js`). Abaixo estão os **2 modelos profissionais** e **exatamente quais arquivos alterar** para ativar recebimento individual por loja.
+#### Como cada lojista configura sua conta (2 caminhos já prontos no GESTE Gestão)
 
-#### Modelo A — Cada Loja Conecta sua Própria Credencial Mercado Pago (Mais rápido de implementar)
+1. **No ato de criar a empresa** (`painel.geste.app.br` → *Criar Conta* → *Cadastrar Nova Empresa*):
+   - Há o bloco opcional **Conta de Recebimento da Loja (Mercado Pago)** onde o lojista já pode informar sua **Public Key** e **Access Token de Produção** (`APP_USR-...`).
+2. **A qualquer momento dentro do painel** (`GESTE Gestão → Sistema → Recebimentos & Conta Bancária da Loja (PIX e Cartão)` — visível apenas para o **Administrador** da empresa):
+   - O lojista informa **Public Key** + **Access Token de Produção** e clica em **Validar e Salvar Conta**.
+   - Também pode trocar a conta ou clicar em **Desconectar Conta** a qualquer momento.
 
-Cada lojista entra no seu painel **GESTE Gestão → Sistema → Recebimentos / Banco**, cola sua própria **Public Key** e **Access Token** do Mercado Pago, e o dinheiro das vendas daquela loja vai **100% direto para o banco daquela loja**.
+#### Como funciona a segurança e o roteamento por baixo dos panos (já implementado)
 
-- **Fluxo seguro de dados:**
-  1. **Painel do Lojista (`frontend/src/App.jsx`):** criar um card exclusivo do *Administrador* em `Sistema` com campos `Public Key` e `Access Token` do Mercado Pago da loja. Ao salvar, envia para um novo endpoint no servidor (`POST /api/admin/save-store-payment-config`) autenticado com o ID Token do Administrador.
-  2. **Servidor (`cPRODUTOS-CONTROLE/server.js`):**
-     - O endpoint `POST /api/admin/save-store-payment-config` valida que o usuário é `Administrador` daquele CNPJ, **criptografa o `Access Token`** usando a função `encryptSensitive()` (AES-256-GCM já pronta nas linhas `89–95` de `server.js`!) e grava na coleção privada `company_payment_secrets/{cnpjDigits}` (inacessível pelo front-end), gravando apenas a `mpPublicKey` (pública) em `companies/{cnpjDigits}`.
-     - No endpoint de criação de pagamento (`/mp-api/v1/payments`), o servidor lê `req.body.companyCnpj` (ou `metadata.companyCnpj`):
-       - Se for pagamento de **Plano/Upgrade do GESTE**, usa o `MP_ACCESS_TOKEN` do **dono da plataforma**.
-       - Se for **compra em uma loja específica**, busca `company_payment_secrets/{cnpjDigits}`, descriptografa com `decryptSensitive()` em memória e envia o pagamento para a API do Mercado Pago usando o token **daquela loja**!
-  3. **Vitrine (`cPRODUTOS-CONTROLE/src/App.jsx`):**
-     - Usa `activeCompany?.mpPublicKey || MP_PUBLIC_KEY` ao inicializar o SDK do Mercado Pago no cartão.
-     - Envia `companyCnpj: activeCust.cnpj` no corpo da chamada para `/mp-api/v1/payments`.
-  4. **Segurança (`firestore.rules`):** manter `company_payment_secrets/{cnpj}` bloqueado para leitura/escrita do cliente (`allow read, write: if false;`) — somente o `server.js` via Firebase Admin SDK acessa os tokens descriptografados!
+- **Validação ao vivo + Cofre Criptografado (`cPRODUTOS-CONTROLE/server.js`):**
+  - O endpoint `POST /api/admin/save-store-payment-config` autentica o Administrador pelo Firebase ID Token, testa o `Access Token` ao vivo em `GET https://api.mercadopago.com/users/me` (rejeitando tokens inválidos na hora e exibindo o nome do titular validado), criptografa o token com **AES-256-GCM** (`encryptSensitive()`) e grava exclusivamente em `company_payment_secrets/{cnpjDigits}`.
+  - Apenas os metadados públicos (`mpPublicKey`, `mpConfigured`, `mpAccountHolder`, `mpTokenHint`) vão para `companies/{cnpjDigits}`.
+  - O endpoint `POST /api/admin/remove-store-payment-config` apaga o segredo do cofre e limpa os campos públicos.
+- **Blindagem no Firestore (`firestore.rules`):**
+  - A coleção `company_payment_secrets/{companyId}` possui `allow read, write: if false;` — nenhum navegador, APK, cliente ou vendedor consegue ler o `Access Token` de nenhuma loja; somente o backend Node via Firebase Admin SDK descriptografa em memória RAM na hora da venda.
+- **Roteamento automático por escopo (`/mp-api` em `server.js` + `cPRODUTOS-CONTROLE/src/App.jsx` + `frontend/src/App.jsx`):**
+  - **Vendas na Loja Online (`X-Payment-Scope: store_sale` + `X-Company-Cnpj`):** usa automaticamente a `mpPublicKey` daquela loja no Checkout Transparente de Cartão e descriptografa o `Access Token` daquela loja para gerar PIX, consultar status do PIX e cobrar Cartão. Se a loja ainda não conectou conta própria, faz fallback automático para o `MP_ACCESS_TOKEN` global.
+  - **Assinaturas e Upgrades de Plano (`X-Payment-Scope: platform_plan`):** vai **sempre** para o `MP_ACCESS_TOKEN` do dono da plataforma GESTE.
 
-#### Modelo B — Mercado Pago Marketplace / Split Automático (OAuth + Comissão por Venda)
+#### Evolução opcional — Mercado Pago Marketplace / Split Automático (OAuth + Comissão por Venda)
 
-Indicado se o comprador quiser **cobrar comissão automática** (ex.: 2% ou 5% sobre cada venda das lojas hospedadas):
+Se o comprador quiser futuramente **cobrar comissão automática** (ex.: 2% ou 5% sobre cada venda das lojas hospedadas):
 
 1. No painel do Mercado Pago Developers, habilite o recurso **Marketplace** na aplicação principal da plataforma.
-2. Cada loja clica em **"Conectar minha conta Mercado Pago"** (fluxo OAuth oficial do Mercado Pago) — a loja autoriza com 1 clique sem precisar copiar tokens manualmente!
-3. O Mercado Pago devolve um `access_token` + `refresh_token` daquela loja para o seu `server.js` (salvos criptografados em `company_payment_secrets/{cnpjDigits}`).
-4. Ao criar cada pagamento em `server.js`, envia-se o `access_token` da loja **junto com o campo `application_fee`** (valor da comissão da plataforma). O Mercado Pago faz o **split automático na hora**: a comissão cai na conta do dono do GESTE e o restante cai direto na conta bancária da loja!
+2. Troque o preenchimento manual de token pelo fluxo OAuth de 1 clique do Mercado Pago (salvando o `access_token` e `refresh_token` no mesmo cofre `company_payment_secrets/{cnpjDigits}`).
+3. No proxy `/mp-api` em `cPRODUTOS-CONTROLE/server.js`, injete o campo `application_fee` no corpo da transação para que o Mercado Pago faça o **split automático na hora** (comissão para o dono do GESTE e restante direto para a loja).
 
 ---
 

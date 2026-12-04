@@ -424,7 +424,9 @@ function App() {
     if (!planPixPayment || !planPixPayment.id || !currentUser) return;
     const intervalId = setInterval(async () => {
       try {
-        const res = await fetch(`https://geste.app.br/mp-api/v1/payments/${planPixPayment.id}`);
+        const res = await fetch(`https://geste.app.br/mp-api/v1/payments/${planPixPayment.id}?paymentScope=platform_plan`, {
+          headers: { 'X-Payment-Scope': 'platform_plan' }
+        });
         const data = await res.json().catch(() => ({}));
         if (data.status === 'approved') {
           clearInterval(intervalId);
@@ -696,6 +698,15 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [isSavingSlug, setIsSavingSlug] = useState(false);
   const [copiedLinkMsg, setCopiedLinkMsg] = useState('');
 
+  // Configuração Multi-Tenant de Recebimento por Loja (Mercado Pago próprio da empresa)
+  const [storePayPublicKey, setStorePayPublicKey] = useState('');
+  const [storePayAccessToken, setStorePayAccessToken] = useState('');
+  const [showStorePayToken, setShowStorePayToken] = useState(false);
+  const [isSavingStorePay, setIsSavingStorePay] = useState(false);
+  const [storePayFeedback, setStorePayFeedback] = useState(null);
+  const [showMpGuide, setShowMpGuide] = useState(false);
+  const [showSignupMpFields, setShowSignupMpFields] = useState(false);
+
   const resolvedCompanyFromUrl = (() => {
     if (!urlTenantSlug || !companies || companies.length === 0) return null;
     const cleanDigits = urlTenantSlug.replace(/\D/g, '');
@@ -731,6 +742,115 @@ Tenha um dia incrível e cheio de alegrias!`);
       setStoreSlugDraft(effectiveCompanySlug);
     }
   }, [effectiveCompanySlug]);
+
+  useEffect(() => {
+    if (tenantCompanyRecord?.mpPublicKey && !storePayPublicKey) {
+      setStorePayPublicKey(tenantCompanyRecord.mpPublicKey);
+    }
+  }, [tenantCompanyRecord?.mpPublicKey]);
+
+  const handleSaveStorePaymentConfig = async (e) => {
+    e.preventDefault();
+    if (!isAdmin || !currentUser?.companyCnpj) return;
+    const pk = storePayPublicKey.trim();
+    const token = storePayAccessToken.trim();
+    if (!pk || !token) {
+      setStorePayFeedback({
+        type: 'error',
+        text: 'Preencha tanto a Public Key quanto o Access Token da sua conta Mercado Pago.'
+      });
+      return;
+    }
+    setIsSavingStorePay(true);
+    setStorePayFeedback(null);
+    try {
+      const fbUser = auth.currentUser;
+      if (!fbUser) {
+        throw new Error('Sessão expirada. Saia e entre novamente no GESTE Gestão.');
+      }
+      const idToken = await fbUser.getIdToken(true);
+      const resp = await fetch('https://geste.app.br/api/admin/save-store-payment-config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify({
+          companyCnpj: currentUser.companyCnpj,
+          mpPublicKey: pk,
+          mpAccessToken: token
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        setStorePayFeedback({
+          type: 'error',
+          text: data.error || 'Não foi possível validar as credenciais no Mercado Pago.'
+        });
+        return;
+      }
+      setStorePayAccessToken('');
+      setShowStorePayToken(false);
+      setStorePayFeedback({
+        type: 'success',
+        text: `Conta conectada com sucesso (${data.mpAccountHolder})! Todas as vendas da sua loja via PIX e Cartão agora caem direto nesta conta.`
+      });
+    } catch (err) {
+      console.error('Erro ao salvar conta Mercado Pago da loja:', err);
+      setStorePayFeedback({
+        type: 'error',
+        text: err?.message || 'Erro de conexão ao salvar as credenciais da loja.'
+      });
+    } finally {
+      setIsSavingStorePay(false);
+    }
+  };
+
+  const handleRemoveStorePaymentConfig = async () => {
+    if (!isAdmin || !currentUser?.companyCnpj) return;
+    if (!window.confirm('Deseja desconectar a conta própria do Mercado Pago desta loja? Enquanto desconectada, a loja voltará a usar a conta padrão da plataforma.')) {
+      return;
+    }
+    setIsSavingStorePay(true);
+    setStorePayFeedback(null);
+    try {
+      const fbUser = auth.currentUser;
+      if (!fbUser) {
+        throw new Error('Sessão expirada. Saia e entre novamente no GESTE Gestão.');
+      }
+      const idToken = await fbUser.getIdToken(true);
+      const resp = await fetch('https://geste.app.br/api/admin/remove-store-payment-config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ companyCnpj: currentUser.companyCnpj })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        setStorePayFeedback({
+          type: 'error',
+          text: data.error || 'Não foi possível desconectar a conta agora.'
+        });
+        return;
+      }
+      setStorePayPublicKey('');
+      setStorePayAccessToken('');
+      setStorePayFeedback({
+        type: 'success',
+        text: 'Conta própria desconectada com segurança.'
+      });
+    } catch (err) {
+      console.error('Erro ao remover conta Mercado Pago da loja:', err);
+      setStorePayFeedback({
+        type: 'error',
+        text: err?.message || 'Erro de conexão ao desconectar a conta.'
+      });
+    } finally {
+      setIsSavingStorePay(false);
+    }
+  };
 
   const handleSaveCompanySlug = async (e) => {
     e.preventDefault();
@@ -2180,6 +2300,39 @@ Tenha um dia incrível e cheio de alegrias!`);
         await setDoc(compRef, compPayload, { merge: true });
       }
 
+      // Se a nova empresa já informou as chaves do Mercado Pago no cadastro, valida e grava no cofre privado do servidor
+      if (p.isNewCompany && p.companyMpPublicKey && p.companyMpAccessToken && auth.currentUser) {
+        try {
+          const idToken = await auth.currentUser.getIdToken(true);
+          const payResp = await fetch('https://geste.app.br/api/admin/save-store-payment-config', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${idToken}`
+            },
+            body: JSON.stringify({
+              companyCnpj: p.companyCnpj,
+              mpPublicKey: p.companyMpPublicKey,
+              mpAccessToken: p.companyMpAccessToken
+            })
+          });
+          const payData = await payResp.json().catch(() => ({}));
+          if (!payResp.ok || !payData.ok) {
+            setStorePayFeedback({
+              type: 'error',
+              text: `Sua empresa foi criada, mas as chaves do Mercado Pago precisam ser revisadas: ${payData.error || 'verifique em Sistema > Recebimentos.'}`
+            });
+          } else {
+            setStorePayFeedback({
+              type: 'success',
+              text: `Conta Mercado Pago (${payData.mpAccountHolder}) conectada automaticamente na criação da empresa!`
+            });
+          }
+        } catch (payErr) {
+          console.warn('Aviso ao conectar Mercado Pago no cadastro:', payErr);
+        }
+      }
+
       setAdminOtpChallenge(null);
       setAdminOtpInput('');
       setActiveTab('estoque');
@@ -2339,6 +2492,8 @@ Tenha um dia incrível e cheio de alegrias!`);
               selectedPlan: loginData.selectedPlan || 'base',
               planBillingMode: loginData.planBillingMode || 'license',
               phone: loginData.phone || '',
+              companyMpPublicKey: (loginData.companyMpPublicKey || '').trim(),
+              companyMpAccessToken: (loginData.companyMpAccessToken || '').trim(),
             }
           });
           setAdminOtpInput('');
@@ -3089,6 +3244,66 @@ Tenha um dia incrível e cheio de alegrias!`);
                           />
                         </div>
 
+                        {/* Conta Bancária / Mercado Pago da Nova Loja (Opcional no cadastro — também editável em Sistema) */}
+                        <div style={{ marginBottom: '1.5rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.85rem 1rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                            <div>
+                              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>
+                                Conta de Recebimento da Loja (Mercado Pago)
+                              </div>
+                              <div style={{ fontSize: '0.73rem', color: '#64748b', marginTop: '0.15rem' }}>
+                                Opcional agora — você também pode configurar depois em <strong>Sistema &gt; Recebimentos</strong>.
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setShowSignupMpFields(prev => !prev)}
+                              style={{
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#0f172a',
+                                borderRadius: '8px',
+                                padding: '0.35rem 0.7rem',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                flexShrink: 0
+                              }}
+                            >
+                              {showSignupMpFields ? 'Ocultar' : 'Configurar agora'}
+                            </button>
+                          </div>
+                          {showSignupMpFields && (
+                            <div style={{ marginTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                              <div style={{ fontSize: '0.73rem', color: '#475569', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '8px', padding: '0.55rem 0.7rem', lineHeight: 1.45 }}>
+                                Copie a <strong>Public Key</strong> e o <strong>Access Token de Produção</strong> no painel{' '}
+                                <a href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noreferrer" style={{ color: '#c2410c', fontWeight: 700 }}>
+                                  Mercado Pago Developers
+                                </a>
+                                . Suas vendas por PIX e Cartão cairão direto na sua conta bancária.
+                              </div>
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label style={{ fontSize: '0.76rem' }}>Public Key (Produção)</label>
+                                <input
+                                  type="text"
+                                  placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                                  value={loginData.companyMpPublicKey || ''}
+                                  onChange={e => setLoginData({ ...loginData, companyMpPublicKey: e.target.value })}
+                                />
+                              </div>
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label style={{ fontSize: '0.76rem' }}>Access Token (Produção — protegido com AES-256)</label>
+                                <input
+                                  type="password"
+                                  placeholder="APP_USR-0000000000000000-000000-..."
+                                  value={loginData.companyMpAccessToken || ''}
+                                  onChange={e => setLoginData({ ...loginData, companyMpAccessToken: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
                         {/* Seleção do Pacote GESTE no ato do cadastro de nova empresa */}
                         {(() => {
                           const regBilling = loginData.planBillingMode || 'license';
@@ -3392,6 +3607,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-Payment-Scope': 'platform_plan',
           'X-Idempotency-Key': `PLAN-${targetPlan.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
         },
         body: JSON.stringify({
@@ -6390,6 +6606,190 @@ Tenha um dia incrível e cheio de alegrias!`);
                       </div>
                     </div>
                   </div>
+                </div>
+              );
+            })()}
+
+            {/* Recebimentos & Conta Bancária da Loja (Mercado Pago Multi-Tenant) — exclusivo Administrador */}
+            {isAdmin && (() => {
+              const isConnected = !!tenantCompanyRecord?.mpConfigured;
+              const isSandbox = !!tenantCompanyRecord?.mpIsSandbox;
+              const holderName = tenantCompanyRecord?.mpAccountHolder || '';
+              const tokenHint = tenantCompanyRecord?.mpTokenHint || '';
+              const savedPk = tenantCompanyRecord?.mpPublicKey || '';
+              const updatedAtLabel = tenantCompanyRecord?.mpUpdatedAt
+                ? new Date(tenantCompanyRecord.mpUpdatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+                : '';
+
+              return (
+                <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.9rem' }}>
+                    <div>
+                      <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
+                        Recebimentos &amp; Conta Bancária da Loja (PIX e Cartão)
+                      </h3>
+                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                        Conecte a conta Mercado Pago da <strong>{currentUser.company}</strong> para receber o valor das vendas da sua loja online diretamente na sua própria conta, sem mexer em código.
+                      </p>
+                    </div>
+                    <span
+                      style={{
+                        background: isConnected ? (isSandbox ? '#fef3c7' : '#dcfce7') : '#f1f5f9',
+                        color: isConnected ? (isSandbox ? '#92400e' : '#166534') : '#475569',
+                        border: `1px solid ${isConnected ? (isSandbox ? '#fde68a' : '#bbf7d0') : '#e2e8f0'}`,
+                        padding: '0.3rem 0.75rem',
+                        borderRadius: '999px',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {isConnected
+                        ? (isSandbox ? 'Conta Própria (Modo Teste)' : 'Conta Própria Conectada')
+                        : 'Conta Padrão da Plataforma'}
+                    </span>
+                  </div>
+
+                  {isConnected && (
+                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.85rem 1rem', marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                      <div style={{ fontSize: '0.8rem', color: '#14532d', lineHeight: 1.55 }}>
+                        <div><strong>Titular validado:</strong> {holderName || 'Conta Mercado Pago'}</div>
+                        <div style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: '#166534' }}>
+                          Access Token no cofre: <strong>{tokenHint || 'Protegido (AES-256)'}</strong>
+                        </div>
+                        {savedPk && (
+                          <div style={{ fontFamily: 'monospace', fontSize: '0.73rem', color: '#166534', wordBreak: 'break-all' }}>
+                            Public Key ativa: {savedPk}
+                          </div>
+                        )}
+                        {updatedAtLabel && (
+                          <div style={{ fontSize: '0.72rem', color: '#15803d', marginTop: '0.15rem' }}>
+                            Última atualização: {updatedAtLabel}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isSavingStorePay}
+                        onClick={handleRemoveStorePaymentConfig}
+                        style={{
+                          padding: '0.45rem 0.85rem',
+                          borderRadius: '8px',
+                          border: '1px solid #fecaca',
+                          background: '#ffffff',
+                          color: '#b91c1c',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Desconectar Conta
+                      </button>
+                    </div>
+                  )}
+
+                  {storePayFeedback && (
+                    <div
+                      style={{
+                        marginBottom: '0.9rem',
+                        padding: '0.7rem 0.9rem',
+                        borderRadius: '10px',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        background: storePayFeedback.type === 'success' ? '#dcfce7' : '#fef2f2',
+                        color: storePayFeedback.type === 'success' ? '#166534' : '#b91c1c',
+                        border: `1px solid ${storePayFeedback.type === 'success' ? '#bbf7d0' : '#fecaca'}`
+                      }}
+                    >
+                      {storePayFeedback.text}
+                    </div>
+                  )}
+
+                  <div style={{ marginBottom: '0.95rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowMpGuide(prev => !prev)}
+                      style={{
+                        background: '#fff7ed',
+                        border: '1px solid #fed7aa',
+                        color: '#c2410c',
+                        borderRadius: '8px',
+                        padding: '0.42rem 0.8rem',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {showMpGuide ? 'Ocultar passo a passo' : 'Como obter minhas chaves no Mercado Pago?'}
+                    </button>
+                    {showMpGuide && (
+                      <ol style={{ margin: '0.65rem 0 0', padding: '0.8rem 1rem 0.8rem 1.85rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', fontSize: '0.78rem', color: '#334155', lineHeight: 1.6 }}>
+                        <li>
+                          Acesse{' '}
+                          <a href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noreferrer" style={{ color: '#c2410c', fontWeight: 700 }}>
+                            mercadopago.com.br/developers/panel/app
+                          </a>{' '}
+                          com a conta bancária/Mercado Pago da sua empresa.
+                        </li>
+                        <li>Clique em <strong>Criar aplicação</strong> (escolha <em>Pagamentos online → Checkout Transparente</em>) e ative as <strong>Credenciais de Produção</strong>.</li>
+                        <li>Copie a <strong>Public Key</strong> e o <strong>Access Token</strong> (ambos começam com <code>APP_USR-...</code>), cole nos campos abaixo e clique em <strong>Validar e Salvar Conta</strong>.</li>
+                      </ol>
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSaveStorePaymentConfig} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '0.3rem' }}>
+                          Public Key de Produção (Mercado Pago)
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                          value={storePayPublicKey}
+                          onChange={e => setStorePayPublicKey(e.target.value)}
+                          style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontFamily: 'monospace', color: '#0f172a', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '0.3rem' }}>
+                          Access Token de Produção {isConnected ? '(digite novamente para atualizar)' : '(cofre criptografado)'}
+                        </label>
+                        <div style={{ display: 'flex', gap: '0.4rem' }}>
+                          <input
+                            type={showStorePayToken ? 'text' : 'password'}
+                            required
+                            placeholder="APP_USR-0000000000000000-000000-..."
+                            value={storePayAccessToken}
+                            onChange={e => setStorePayAccessToken(e.target.value)}
+                            style={{ flex: 1, minWidth: 0, padding: '0.6rem 0.8rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontFamily: 'monospace', color: '#0f172a' }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowStorePayToken(prev => !prev)}
+                            style={{ padding: '0 0.7rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+                          >
+                            {showStorePayToken ? 'Ocultar' : 'Ver'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', marginTop: '0.15rem' }}>
+                      <span style={{ fontSize: '0.73rem', color: '#64748b' }}>
+                        Segurança: seu Access Token é validado ao vivo e salvo com criptografia <strong>AES-256-GCM</strong> em cofre privado no servidor (invisível para clientes e vendedores).
+                      </span>
+                      <button
+                        type="submit"
+                        className="btn-primary"
+                        disabled={isSavingStorePay}
+                        style={{ padding: '0.6rem 1.2rem', fontSize: '0.82rem', borderRadius: '10px', flexShrink: 0 }}
+                      >
+                        {isSavingStorePay ? 'Validando no Mercado Pago...' : (isConnected ? 'Atualizar Conta Bancária' : 'Validar e Salvar Conta')}
+                      </button>
+                    </div>
+                  </form>
                 </div>
               );
             })()}
