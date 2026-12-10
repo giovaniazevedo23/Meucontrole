@@ -502,6 +502,7 @@ function App() {
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const EMPTY_PRODUCT_FORM = {
     name: '', sku: '', quantity: 0, location: '', price: 0, category: 'Tecnologia',
+    cteNumber: '', batchCode: '', carrierName: '', transferReason: '',
     imageUrl: '', imageUrls: [], freeShipping: false, deliveryDays: 3,
     allowInstallments: false, maxInstallments: 1, hasInterest: false, interestRate: 0,
     description: '', specifications: [],
@@ -523,6 +524,10 @@ function App() {
       sku: item.sku || '',
       quantity: item.quantity ?? 0,
       location: item.location || '',
+      cteNumber: item.cteNumber || '',
+      batchCode: item.batchCode || '',
+      carrierName: item.carrierName || '',
+      transferReason: '',
       price: item.price ?? 0,
       category: item.category || 'Tecnologia',
       imageUrl: item.imageUrl || '',
@@ -1561,11 +1566,17 @@ Tenha um dia incrível e cheio de alegrias!`);
   const totalPendingExpenses = expenses.filter(e => e.status === 'Pendente').reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
   const totalPaidExpenses = expenses.filter(e => e.status === 'Pago').reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
 
-  // Filter items based on search
-  const filteredItems = items.filter(item => 
-    item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    item.sku.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Filter items based on search (nome, SKU, localização, CT-e ou lote)
+  const filteredItems = items.filter(item => {
+    const q = searchTerm.toLowerCase();
+    return (
+      (item.name || '').toLowerCase().includes(q) ||
+      (item.sku || '').toLowerCase().includes(q) ||
+      (item.location || '').toLowerCase().includes(q) ||
+      (item.cteNumber || '').toLowerCase().includes(q) ||
+      (item.batchCode || '').toLowerCase().includes(q)
+    );
+  });
 
   const visibleStockAlerts = items
     .filter(i => i.quantity <= 20 && !dismissedAdminNotifIds.includes(`stock-${i.id}-${i.quantity}`))
@@ -1928,11 +1939,33 @@ Tenha um dia incrível e cheio de alegrias!`);
 
   const handleAddItem = async (e) => {
     e.preventDefault();
+    const nowIso = new Date().toISOString();
+    const cleanLocation = String(newItem.location || '').trim();
+    const cleanCte = String(newItem.cteNumber || '').trim();
+    const cleanBatch = String(newItem.batchCode || '').trim();
+    const cleanCarrier = String(newItem.carrierName || '').trim();
+    const { transferReason: _ignoredReason, ...restNewItem } = newItem;
     const item = {
-      ...newItem,
+      ...restNewItem,
       id: Date.now().toString(),
       quantity: Number(newItem.quantity),
       price: Number(newItem.price),
+      location: cleanLocation,
+      cteNumber: cleanCte,
+      batchCode: cleanBatch,
+      carrierName: cleanCarrier,
+      locationHistory: (cleanLocation || cleanCte)
+        ? [{
+            fromLocation: 'Cadastro Inicial',
+            toLocation: cleanLocation || 'Não informada',
+            cteNumber: cleanCte,
+            batchCode: cleanBatch,
+            carrierName: cleanCarrier,
+            reason: 'Entrada inicial em estoque',
+            user: currentUser.name,
+            date: nowIso,
+          }]
+        : [],
       deliveryDays: Number(newItem.deliveryDays || 3),
       description: String(newItem.description || '').trim(),
       specifications: sanitizeSpecifications(newItem.specifications),
@@ -1942,20 +1975,25 @@ Tenha um dia incrível e cheio de alegrias!`);
       serviceDuration: newItem.includesService ? String(newItem.serviceDuration || '').trim() : '',
       servicePrice: newItem.includesService ? Number(newItem.servicePrice || 0) : 0,
       servicePaymentOnSpot: newItem.includesService ? (newItem.servicePaymentOnSpot !== false) : false,
-      lastMovementDate: new Date().toISOString(),
+      lastMovementDate: nowIso,
       companyCnpj: currentUser.companyCnpj || currentUser.cnpj || '00.000.000/0001-00'
     };
     await setDoc(doc(db, 'items', item.id), item);
     
-    // Log movement
+    // Log movement (com localização e CT-e para rastreabilidade)
     const movement = {
       id: Date.now().toString(),
       sku: item.sku,
+      itemName: item.name,
       type: 'ENTRADA',
       quantity: item.quantity,
-      date: item.lastMovementDate,
+      date: nowIso,
       user: currentUser.name,
-      reason: 'Cadastro Inicial',
+      reason: `Cadastro Inicial${cleanLocation ? ` · Local: ${cleanLocation}` : ''}${cleanCte ? ` · CT-e: ${cleanCte}` : ''}`,
+      toLocation: cleanLocation,
+      cteNumber: cleanCte,
+      batchCode: cleanBatch,
+      carrierName: cleanCarrier,
       companyCnpj: currentUser.companyCnpj || currentUser.cnpj || '00.000.000/0001-00'
     };
     await setDoc(doc(db, 'movements', movement.id), movement);
@@ -2496,6 +2534,9 @@ Tenha um dia incrível e cheio de alegrias!`);
     e.preventDefault();
     if (!editItem) return;
     
+    const nowIso = new Date().toISOString();
+    const activeCnpj = currentUser.companyCnpj || currentUser.cnpj || '00.000.000/0001-00';
+
     // Check if quantity changed to log a movement
     const delta = Number(editFormData.quantity) - editItem.quantity;
     if (delta !== 0) {
@@ -2503,9 +2544,44 @@ Tenha um dia incrível e cheio de alegrias!`);
        handleUpdateQuantity(editItem.id, delta, type, 'Edição Manual');
     }
 
+    const prevLocation = String(editItem.location || '').trim();
+    const nextLocation = String(editFormData.location || '').trim();
+    const prevCte = String(editItem.cteNumber || '').trim();
+    const nextCte = String(editFormData.cteNumber || '').trim();
+    const cleanBatch = String(editFormData.batchCode || '').trim();
+    const cleanCarrier = String(editFormData.carrierName || '').trim();
+    const cleanTransferReason = String(editFormData.transferReason || '').trim();
+
+    const locationChanged = prevLocation.toLowerCase() !== nextLocation.toLowerCase();
+    const cteChanged = Boolean(nextCte) && nextCte !== prevCte;
+
+    const prevHistory = Array.isArray(editItem.locationHistory) ? editItem.locationHistory : [];
+    const nextHistory = (locationChanged || cteChanged)
+      ? [
+          {
+            fromLocation: prevLocation || 'Sem localização',
+            toLocation: nextLocation || 'Sem localização',
+            cteNumber: nextCte,
+            batchCode: cleanBatch,
+            carrierName: cleanCarrier,
+            reason: cleanTransferReason || (locationChanged ? 'Troca de localidade' : 'Atualização de CT-e / Rastreabilidade'),
+            user: currentUser.name || currentUser.email || 'Equipe',
+            date: nowIso,
+          },
+          ...prevHistory,
+        ].slice(0, 30)
+      : prevHistory;
+
+    const { transferReason: _omitTransferReason, ...cleanEditForm } = editFormData;
     const updatedItem = {
       ...editItem,
-      ...editFormData,
+      ...cleanEditForm,
+      location: nextLocation,
+      cteNumber: nextCte,
+      batchCode: cleanBatch,
+      carrierName: cleanCarrier,
+      locationHistory: nextHistory,
+      lastMovementDate: (locationChanged || cteChanged || delta !== 0) ? nowIso : (editItem.lastMovementDate || nowIso),
       price: Number(editFormData.price),
       quantity: Number(editFormData.quantity),
       deliveryDays: Number(editFormData.deliveryDays || 3),
@@ -2520,10 +2596,46 @@ Tenha um dia incrível e cheio de alegrias!`);
     };
     
     await setDoc(doc(db, 'items', editItem.id), updatedItem);
+
+    // Registra automaticamente a transferência / rastreabilidade CT-e no Histórico de Movimentações
+    if (locationChanged || cteChanged) {
+      const reasonParts = [
+        locationChanged
+          ? `Troca de Localidade: ${prevLocation || 'Não informada'} → ${nextLocation || 'Não informada'}`
+          : `Rastreabilidade Atualizada (${nextLocation || 'Estoque'})`,
+      ];
+      if (nextCte) reasonParts.push(`CT-e: ${nextCte}`);
+      if (cleanCarrier) reasonParts.push(`Transp.: ${cleanCarrier}`);
+      if (cleanBatch) reasonParts.push(`Lote: ${cleanBatch}`);
+      if (cleanTransferReason) reasonParts.push(`Obs.: ${cleanTransferReason}`);
+
+      const transferMov = {
+        id: `TRF-${Date.now()}`,
+        sku: updatedItem.sku,
+        itemName: updatedItem.name,
+        type: 'TRANSFERENCIA',
+        quantity: Number(updatedItem.quantity || 0),
+        date: nowIso,
+        user: currentUser.name || currentUser.email || 'Equipe',
+        reason: reasonParts.join(' · '),
+        fromLocation: prevLocation || 'Não informada',
+        toLocation: nextLocation || 'Não informada',
+        cteNumber: nextCte,
+        batchCode: cleanBatch,
+        carrierName: cleanCarrier,
+        transferNote: cleanTransferReason,
+        companyCnpj: activeCnpj,
+      };
+      await setDoc(doc(db, 'movements', transferMov.id), transferMov);
+    }
     
     setIsEditModalOpen(false);
     setEditItem(null);
-    alert('Produto editado com sucesso!');
+    alert(
+      locationChanged
+        ? `Produto atualizado! A troca de localidade (${prevLocation || 'Anterior'} → ${nextLocation}) foi registrada no Histórico de Movimentações para rastreabilidade.`
+        : 'Produto editado com sucesso!'
+    );
   };
 
   const handleAddOfferSubmit = async (e) => {
@@ -6877,7 +6989,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             </span>
             <input 
               type="text" 
-              placeholder="Buscar por nome ou SKU..." 
+              placeholder="Buscar por nome, SKU, localização ou CT-e..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
@@ -6930,7 +7042,23 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <span>R$ {Number(item.price).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
                     )}
                   </td>
-                  <td>{item.location}</td>
+                  <td>
+                    <div style={{ fontWeight: 600, color: '#1e293b' }}>{item.location || '—'}</div>
+                    {(item.cteNumber || item.batchCode) && (
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
+                        {item.cteNumber && (
+                          <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#eef2ff', color: '#3730a3', padding: '1px 6px', borderRadius: '6px' }}>
+                            CT-e: {item.cteNumber.length > 14 ? `${item.cteNumber.slice(0, 10)}...${item.cteNumber.slice(-4)}` : item.cteNumber}
+                          </span>
+                        )}
+                        {item.batchCode && (
+                          <span style={{ fontSize: '0.68rem', fontWeight: 600, background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '6px' }}>
+                            Lote: {item.batchCode}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </td>
                   <td>{item.quantity}</td>
                   <td>
                     <span className={`status-badge ${getStatusDetails(item.quantity).className}`}>
@@ -6991,6 +7119,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                     <div className="mobile-app-card-meta">
                       <span className="mobile-sku-chip">{item.sku}</span>
                       {item.location && <span>Local: {item.location}</span>}
+                      {item.cteNumber && <span style={{ color: '#4338ca', fontWeight: 700 }}>CT-e: {item.cteNumber.length > 12 ? `${item.cteNumber.slice(0, 8)}...${item.cteNumber.slice(-4)}` : item.cteNumber}</span>}
                     </div>
                   </div>
                   <span className={`status-badge ${status.className}`}>{status.text}</span>
@@ -7086,6 +7215,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <button className={movementFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('ALL')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>Todas</button>
                 <button className={movementFilter === 'ENTRADA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('ENTRADA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>↓ Entradas</button>
                 <button className={movementFilter === 'SAIDA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('SAIDA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>↑ Saídas</button>
+                <button className={movementFilter === 'TRANSFERENCIA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('TRANSFERENCIA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>⇄ Transferências / CT-e</button>
                 <button className={movementFilter === 'PERDA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('PERDA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>Perdas/Avarias</button>
                 <button className={movementFilter === 'CLIENTE' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('CLIENTE')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>Clientes (Vendas)</button>
               </div>
@@ -7110,12 +7240,54 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <td>{new Date(m.date).toLocaleString('pt-BR')}</td>
                       <td>{m.sku}</td>
                       <td>
-                        <span className={`status-badge ${m.type === 'ENTRADA' ? 'status-in-stock' : m.type === 'SAIDA' ? 'status-low-stock' : m.type === 'PERDA' ? 'status-critical' : 'status-low-stock'}`} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: 'fit-content' }}>
-                          {m.type === 'ENTRADA' ? '↓' : m.type === 'SAIDA' ? '↑' : <IconSliders size={13} />} {m.type}
+                        <span
+                          className={`status-badge ${m.type === 'ENTRADA' ? 'status-in-stock' : m.type === 'SAIDA' ? 'status-low-stock' : m.type === 'PERDA' ? 'status-critical' : 'status-low-stock'}`}
+                          style={{
+                            display: 'flex', alignItems: 'center', gap: '0.4rem', width: 'fit-content',
+                            ...(m.type === 'TRANSFERENCIA' ? { background: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe' } : {})
+                          }}
+                        >
+                          {m.type === 'ENTRADA' ? '↓' : m.type === 'SAIDA' ? '↑' : m.type === 'TRANSFERENCIA' ? '⇄' : <IconSliders size={13} />} {m.type === 'TRANSFERENCIA' ? 'TRANSFERÊNCIA' : m.type}
                         </span>
                       </td>
                       <td>{m.quantity}</td>
-                      <td>{m.reason}</td>
+                      <td>
+                        <div>{m.reason}</div>
+                        {(m.fromLocation || m.toLocation || m.cteNumber || m.carrierName || m.batchCode) && (
+                          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.25rem', alignItems: 'center' }}>
+                            {m.fromLocation && m.toLocation && m.type === 'TRANSFERENCIA' && (
+                              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', padding: '1px 7px', borderRadius: '6px' }}>
+                                {m.fromLocation} → {m.toLocation}
+                              </span>
+                            )}
+                            {m.cteNumber && (
+                              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#eef2ff', color: '#3730a3', padding: '1px 7px', borderRadius: '6px' }}>
+                                CT-e: {m.cteNumber}
+                              </span>
+                            )}
+                            {m.cteNumber && String(m.cteNumber).replace(/\D/g, '').length === 44 && (
+                              <a
+                                href={`https://www.cte.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=cktLvUUKqh0=&chCTe=${String(m.cteNumber).replace(/\D/g, '')}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ fontSize: '0.72rem', fontWeight: 700, color: '#2563eb', textDecoration: 'underline' }}
+                              >
+                                Consultar SEFAZ
+                              </a>
+                            )}
+                            {m.batchCode && (
+                              <span style={{ fontSize: '0.72rem', background: '#f1f5f9', color: '#475569', padding: '1px 7px', borderRadius: '6px' }}>
+                                Lote: {m.batchCode}
+                              </span>
+                            )}
+                            {m.carrierName && (
+                              <span style={{ fontSize: '0.72rem', background: '#fff7ed', color: '#9a3412', padding: '1px 7px', borderRadius: '6px' }}>
+                                {m.carrierName}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </td>
                       <td>{m.user}</td>
                       <td>{m.client || (m.reason?.includes('(Cliente:') ? m.reason.split('(Cliente:')[1].replace(')','') : "-")}</td>
                     </tr>
@@ -7136,14 +7308,25 @@ Tenha um dia incrível e cheio de alegrias!`);
                 return (
                   <div key={`mob-mov-${m.id}`} className="mobile-app-card">
                     <div className="mobile-app-card-top">
-                      <span className={`status-badge ${m.type === 'ENTRADA' ? 'status-in-stock' : m.type === 'SAIDA' ? 'status-low-stock' : m.type === 'PERDA' ? 'status-critical' : 'status-low-stock'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                        {m.type === 'ENTRADA' ? '↓' : m.type === 'SAIDA' ? '↑' : <IconSliders size={12} />} {m.type}
+                      <span
+                        className={`status-badge ${m.type === 'ENTRADA' ? 'status-in-stock' : m.type === 'SAIDA' ? 'status-low-stock' : m.type === 'PERDA' ? 'status-critical' : 'status-low-stock'}`}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
+                          ...(m.type === 'TRANSFERENCIA' ? { background: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe' } : {})
+                        }}
+                      >
+                        {m.type === 'ENTRADA' ? '↓' : m.type === 'SAIDA' ? '↑' : m.type === 'TRANSFERENCIA' ? '⇄' : <IconSliders size={12} />} {m.type === 'TRANSFERENCIA' ? 'TRANSFERÊNCIA' : m.type}
                       </span>
-                      <strong className={`mobile-mov-qty ${m.type === 'ENTRADA' ? 'in' : 'out'}`}>
-                        {m.type === 'ENTRADA' ? '+' : '-'}{m.quantity} un.
+                      <strong className={`mobile-mov-qty ${m.type === 'ENTRADA' ? 'in' : m.type === 'TRANSFERENCIA' ? '' : 'out'}`} style={m.type === 'TRANSFERENCIA' ? { color: '#3730a3' } : undefined}>
+                        {m.type === 'ENTRADA' ? '+' : m.type === 'TRANSFERENCIA' ? '' : '-'}{m.quantity} un.
                       </strong>
                     </div>
                     <div className="mobile-app-card-title" style={{ marginTop: '0.45rem' }}>{m.reason || 'Movimentação'}</div>
+                    {m.cteNumber && (
+                      <div style={{ marginTop: '0.3rem', fontSize: '0.75rem', fontWeight: 700, color: '#3730a3' }}>
+                        CT-e: {m.cteNumber}
+                      </div>
+                    )}
                     <div className="mobile-app-card-meta" style={{ marginTop: '0.35rem' }}>
                       <span className="mobile-sku-chip">{m.sku}</span>
                       <span>{new Date(m.date).toLocaleString('pt-BR')}</span>
@@ -9632,13 +9815,45 @@ Tenha um dia incrível e cheio de alegrias!`);
                 </div>
               </div>
               <div className="form-group">
-                <label>Localização (Setor/Corredor)</label>
+                <label>Localização (Unidade / Setor / Corredor)</label>
                 <input 
                   type="text" 
                   required 
+                  placeholder="Ex: Matriz · Corredor A - Prateleira 2"
                   value={newItem.location}
                   onChange={e => setNewItem({...newItem, location: e.target.value})}
                 />
+                {Array.isArray(activeCompanyRecord?.serviceUnits) && activeCompanyRecord.serviceUnits.length > 0 && (
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
+                    {activeCompanyRecord.serviceUnits.map((u, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setNewItem(prev => ({ ...prev, location: u.name }))}
+                        style={{ padding: '0.2rem 0.55rem', fontSize: '0.72rem', borderRadius: '999px', border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', cursor: 'pointer', fontWeight: 600 }}
+                      >
+                        + {u.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.85rem 1rem', marginBottom: '0.9rem' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.55rem' }}>Rastreabilidade e Transporte (CT-e / Lote — opcional)</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.65rem' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Nº ou Chave do CT-e</label>
+                    <input type="text" placeholder="Ex: 3526... (44 dígitos ou nº)" value={newItem.cteNumber} onChange={e => setNewItem({...newItem, cteNumber: e.target.value})} />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Lote / Rastreio</label>
+                    <input type="text" placeholder="Ex: LOTE-2026-01" value={newItem.batchCode} onChange={e => setNewItem({...newItem, batchCode: e.target.value})} />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Transportadora</label>
+                    <input type="text" placeholder="Ex: Jadlog / Frota Própria" value={newItem.carrierName} onChange={e => setNewItem({...newItem, carrierName: e.target.value})} />
+                  </div>
+                </div>
               </div>
               <div className="form-group">
                 <label>Prazo de Entrega (dias)</label>
@@ -9803,6 +10018,112 @@ Tenha um dia incrível e cheio de alegrias!`);
                     <input type="checkbox" checked={editFormData.freeShipping} onChange={e => setEditFormData({...editFormData, freeShipping: e.target.checked})} style={{ width: '18px', height: '18px' }} />
                     <span>Sim, oferecer frete grátis</span>
                   </label>
+                </div>
+
+                {/* Localização, Troca de Localidade e Rastreabilidade (CT-e / Lote) */}
+                <div style={{ gridColumn: '1 / -1', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '1rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
+                  <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Localização e Rastreabilidade (Troca de Localidade / CT-e)</div>
+                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Ao alterar a localização ou informar um CT-e, a transferência fica registrada no Histórico de Movimentações.</div>
+                    </div>
+                    {editFormData.cteNumber && String(editFormData.cteNumber).replace(/\D/g, '').length === 44 && (
+                      <a
+                        href={`https://www.cte.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=cktLvUUKqh0=&chCTe=${String(editFormData.cteNumber).replace(/\D/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: '0.75rem', fontWeight: 700, color: '#2563eb', textDecoration: 'underline' }}
+                      >
+                        Consultar CT-e na SEFAZ
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                    <label>Localização Atual / Nova Localização (Unidade, Setor ou Prateleira)</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Unidade Centro · Prateleira B2"
+                      value={editFormData.location}
+                      onChange={e => setEditFormData({...editFormData, location: e.target.value})}
+                    />
+                    {Array.isArray(activeCompanyRecord?.serviceUnits) && activeCompanyRecord.serviceUnits.length > 0 && (
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
+                        {activeCompanyRecord.serviceUnits.map((u, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setEditFormData(prev => ({ ...prev, location: u.name }))}
+                            style={{ padding: '0.2rem 0.55rem', fontSize: '0.72rem', borderRadius: '999px', border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', cursor: 'pointer', fontWeight: 600 }}
+                          >
+                            Mover para: {u.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {String(editFormData.location || '').trim().toLowerCase() !== String(editItem.location || '').trim().toLowerCase() && (
+                    <div style={{ gridColumn: '1 / -1', background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: '9px', padding: '0.65rem 0.85rem', fontSize: '0.79rem', color: '#3730a3', lineHeight: 1.45 }}>
+                      <strong>Troca de localidade detectada:</strong> <em>{editItem.location || 'Não informada'}</em> → <strong>{editFormData.location || 'Não informada'}</strong>. Ao salvar, será gravada uma <strong>TRANSFERÊNCIA</strong> automática para rastreabilidade.
+                    </div>
+                  )}
+
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Número ou Chave do CT-e</label>
+                    <input
+                      type="text"
+                      placeholder="Nº do CT-e ou Chave 44 dígitos"
+                      value={editFormData.cteNumber}
+                      onChange={e => setEditFormData({...editFormData, cteNumber: e.target.value})}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Lote / Código de Rastreio</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: LOTE-2026-A / BR123..."
+                      value={editFormData.batchCode}
+                      onChange={e => setEditFormData({...editFormData, batchCode: e.target.value})}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Transportadora / Responsável</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Frota Própria / Correios"
+                      value={editFormData.carrierName}
+                      onChange={e => setEditFormData({...editFormData, carrierName: e.target.value})}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Motivo / Observação da Troca</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Transferência para filial / reposição"
+                      value={editFormData.transferReason}
+                      onChange={e => setEditFormData({...editFormData, transferReason: e.target.value})}
+                    />
+                  </div>
+
+                  {Array.isArray(editItem.locationHistory) && editItem.locationHistory.length > 0 && (
+                    <div style={{ gridColumn: '1 / -1', borderTop: '1px dashed #cbd5e1', paddingTop: '0.65rem' }}>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#475569', marginBottom: '0.4rem', textTransform: 'uppercase' }}>
+                        Histórico de Rastreabilidade deste Produto ({editItem.locationHistory.length})
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '120px', overflowY: 'auto' }}>
+                        {editItem.locationHistory.slice(0, 8).map((h, i) => (
+                          <div key={i} style={{ fontSize: '0.76rem', color: '#334155', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '7px', padding: '0.4rem 0.65rem' }}>
+                            <strong>{h.fromLocation} → {h.toLocation}</strong>
+                            {h.cteNumber ? ` · CT-e: ${h.cteNumber}` : ''}
+                            {h.carrierName ? ` · ${h.carrierName}` : ''}
+                            {h.reason ? ` · ${h.reason}` : ''}
+                            <span style={{ color: '#64748b' }}> ({h.date ? new Date(h.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''} · {h.user || 'Equipe'})</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
                   <label>Fotos do Produto</label>
