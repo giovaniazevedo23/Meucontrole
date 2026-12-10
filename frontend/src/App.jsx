@@ -1727,11 +1727,14 @@ Tenha um dia incrível e cheio de alegrias!`);
 
   };
 
-  const handleDelete = async (id) => {
-    if (!isAdmin) return alert('Permissão negada: apenas Administradores podem excluir produtos do estoque.');
-    if (!window.confirm('Deseja realmente excluir este produto do estoque?')) return;
-    await deleteDoc(doc(db, 'items', id));
-
+  const handleDelete = async (id, skipConfirm = false) => {
+    if (!skipConfirm && !window.confirm('Deseja realmente excluir este produto do estoque?')) return;
+    try {
+      await deleteDoc(doc(db, 'items', id));
+    } catch (err) {
+      console.error('Erro ao excluir produto:', err);
+      alert('Não foi possível excluir este produto: ' + (err?.message || 'verifique sua permissão.'));
+    }
   };
 
   const handleAddCompany = async (e) => {
@@ -6292,11 +6295,9 @@ Tenha um dia incrível e cheio de alegrias!`);
                           Retirar Oferta
                         </button>
                       )}
-                      {isAdmin && (
-                        <button className="btn-danger" onClick={() => handleDelete(item.id)}>
-                          Excluir
-                        </button>
-                      )}
+                      <button className="btn-danger" onClick={() => handleDelete(item.id)}>
+                        Excluir
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -6395,15 +6396,13 @@ Tenha um dia incrível e cheio de alegrias!`);
                         Tirar Oferta
                       </button>
                     )}
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        className="mobile-card-danger-btn"
-                        onClick={() => handleDelete(item.id)}
-                      >
-                        Excluir
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="mobile-card-danger-btn"
+                      onClick={() => handleDelete(item.id)}
+                    >
+                      Excluir
+                    </button>
                   </div>
                 </div>
               </div>
@@ -7433,7 +7432,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                           cursor: selected ? 'default' : 'pointer',
                         }}
                       >
-                        {p.order}. {p.name} (R$ {p.licensePrice.toLocaleString('pt-BR')})
+                        {p.order}. {p.name} (R$ {Number(p.monthlyPrice || 0).toLocaleString('pt-BR')}/mês)
                       </button>
                     );
                   })}
@@ -9189,7 +9188,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               <div className="form-actions" style={{ padding: '0.95rem 1.5rem', borderTop: '1px solid #e2e8f0', background: '#f8fafc', flexShrink: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', margin: 0 }}>
                 <button type="button" style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: '9px', padding: '0.6rem 1.05rem', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem' }} onClick={async () => {
                   if (window.confirm("Deseja realmente apagar este produto?")) {
-                    await handleDelete(editItem.id);
+                    await handleDelete(editItem.id, true);
                     setIsEditModalOpen(false);
                     setEditItem(null);
                   }
