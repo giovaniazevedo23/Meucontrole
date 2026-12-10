@@ -189,9 +189,13 @@ service cloud.firestore {
       allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
     }
 
-    // 13. Cofre privado de credenciais bancárias/Mercado Pago por loja (AES-256-GCM)
+    // 13. Cofre privado de credenciais bancárias/Mercado Pago por loja (Envelope AES-256-GCM + HKDF dividido em 2 coleções)
     // Bloqueado 100% para navegadores/APKs — leitura e escrita EXCLUSIVAS pelo servidor (Firebase Admin SDK)
     match /company_payment_secrets/{companyId} {
+      allow read, write: if false;
+    }
+
+    match /company_payment_key_shards/{companyId} {
       allow read, write: if false;
     }
 

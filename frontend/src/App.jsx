@@ -184,134 +184,74 @@ const extractTenantSlugFromLocation = () => {
   }
 };
 
-// Catálogo oficial dos 5 Pacotes de Upgrade GESTE (30 dias grátis no cadastro!)
+// Catálogo oficial dos 2 Planos de Assinatura Mensal GESTE (30 dias grátis no cadastro!)
+const ALL_OPERATIONAL_TABS = ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'];
+
 const GESTE_PLANS = [
   {
-    id: 'base',
+    id: 'basico',
     order: 1,
-    name: 'GESTE Base',
-    tagline: 'Estoque completo + Compras e reposição',
-    audience: 'Empresas organizando estoque e reposição',
-    licensePrice: 5000,
+    name: 'GESTE Básico',
+    tagline: 'Acesso completo à plataforma com limite de 30 pedidos/dia (sem apps)',
+    audience: 'Lojas iniciando operação online e controle de estoque',
     monthlyPrice: 49,
+    dailyOrdersLimit: 30,
+    allowsApps: false,
     usersLimit: 'Até 20 usuários',
     includesPrev: null,
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ALL_OPERATIONAL_TABS,
     features: [
-      'Cadastro completo de Produtos e SKUs',
-      'Controle de Estoque Atual (entradas e saídas rápidas)',
-      'Histórico detalhado de Movimentações',
-      'Módulo de Compras e Reposição de Estoque',
-      'Alertas automáticos de Estoque Baixo/Crítico + Importar Planilha',
-      'Até 20 usuários conectados na conta',
+      'Acesso liberado a Estoque, Produtos, Ficha Técnica, Compras, CRM e Relatórios',
+      'Loja Online própria (nomedaloja.geste.app.br) + Checkout PIX e Cartão',
+      'Ordens de Serviço (agendamentos online e presencial) + Conta Mercado Pago própria',
+      'Limite de até 30 pedidos por dia na plataforma',
+      'Até 20 usuários na equipe (RBAC) com proteção LGPD',
+      'Sem aplicativos Android nativos (.APK) e sem notificações Push no celular',
     ],
   },
   {
-    id: 'fluxo',
+    id: 'completo',
     order: 2,
-    name: 'GESTE Fluxo',
-    tagline: 'CRM completo, funil de vendas e indicadores',
-    audience: 'Equipes comerciais e gestão financeira ativa',
-    licensePrice: 7500,
-    monthlyPrice: 89,
-    usersLimit: 'Até 40 usuários',
-    includesPrev: 'GESTE Base',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'perfil', 'planos', 'sistema', 'hub'],
-    features: [
-      'CRM completo com Funil de Vendas (Kanban)',
-      'Relatórios e Indicadores (Curva ABC e Gráficos mensais)',
-      'Exportação profissional em Excel e PDF',
-      'Cadastro de Clientes com proteção LGPD e CPF mascarado',
-      'Controle de Despesas + Gestão de Equipe e Cargos (RBAC)',
-      'Até 40 usuários simultâneos',
-    ],
-  },
-  {
-    id: 'impulso',
-    order: 3,
-    name: 'GESTE Impulso',
-    tagline: 'Loja online própria integrada ao estoque + NF-e',
-    audience: 'Lojas que querem vender online com usuários ilimitados',
-    licensePrice: 10500,
-    monthlyPrice: 149,
-    usersLimit: 'Usuários ilimitados',
-    includesPrev: 'GESTE Fluxo',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
-    features: [
-      'Loja Online própria (GESTE Loja) integrada ao estoque em tempo real',
-      'Central de Pedidos Solicitados + Chat interno + Rastreio de entrega',
-      'Emissão e histórico de NF-e / DANFE',
-      'Sincronização de conta do cliente na nuvem (multi-aparelho)',
-      'Aprovação de novos acessos da equipe com segurança multiempresa',
-      'Usuários ilimitados',
-    ],
-  },
-  {
-    id: 'vitrine',
-    order: 4,
-    name: 'GESTE Vitrine',
-    tagline: 'Loja online turbinada com promoções, cupons e CRM',
-    audience: 'Lojas focadas em escala e conversão digital',
-    badge: 'Mais Procurado',
-    licensePrice: 14500,
-    monthlyPrice: 219,
-    usersLimit: 'Usuários ilimitados',
-    includesPrev: 'GESTE Impulso',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
-    features: [
-      'Loja Online completa com Cupons de Desconto e Ofertas Relâmpago',
-      'Checkout Online integrado (PIX e Cartão até 12x) + Recibo por e-mail',
-      'Campanhas de Aniversariantes via WhatsApp',
-      'Avaliações de produtos e vendedores na vitrine',
-      'Identidade visual e domínio próprio da empresa',
-      'Usuários ilimitados',
-    ],
-  },
-  {
-    id: 'infinito',
-    order: 5,
-    name: 'GESTE Infinito',
-    tagline: 'Ecossistema completo + Apps Android exclusivos + Push',
-    audience: 'Operações completas com aplicativo próprio no celular',
-    badge: 'Exclusivo com Apps',
-    licensePrice: 19900,
+    name: 'GESTE Completo',
+    tagline: 'Tudo 100% ilimitado + Aplicativos Android Nativos + Push 24h',
+    audience: 'Empresas em escala sem limites de pedidos e com apps próprios',
+    badge: 'Tudo Ilimitado + Apps',
     monthlyPrice: 299,
+    dailyOrdersLimit: null,
+    allowsApps: true,
     usersLimit: 'Usuários ilimitados',
-    includesPrev: 'GESTE Vitrine',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
+    includesPrev: 'GESTE Básico',
+    allowedTabs: ALL_OPERATIONAL_TABS,
     features: [
+      'Pedidos ILIMITADOS por dia na loja online e no painel',
+      'Usuários ILIMITADOS na equipe',
       'EXCLUSIVO: Aplicativo Android nativo GESTE Gestão (.APK)',
       'EXCLUSIVO: Aplicativo Android nativo GESTE Loja (.APK)',
-      'EXCLUSIVO: Notificações Push reais no celular (novos produtos, cupons e ofertas)',
-      'Loja Online completa integrada ao aplicativo nativo',
+      'EXCLUSIVO: Notificações Push 24h no celular (vendas, produtos, cupons e ofertas)',
       'Backup prioritário em nuvem + Suporte VIP dedicado',
-      'Usuários ilimitados',
     ],
   },
 ];
 
+const normalizePlanId = (rawId) => {
+  const id = String(rawId || '').trim().toLowerCase();
+  if (id === 'completo' || id === 'infinito') return 'completo';
+  return 'basico';
+};
+
 const PLAN_COMPARISON_ROWS = [
-  { label: 'Cadastro de Produtos, Estoque Atual e Movimentações', minOrder: 1 },
-  { label: 'Módulo de Compras e Reposição de Estoque', minOrder: 1 },
-  { label: 'Alertas de Estoque Baixo / Crítico + Importar Planilha', minOrder: 1 },
-  { label: 'Limite de Usuários: 20 (Base) · 40 (Fluxo) · Ilimitados (3, 4 e 5)', minOrder: 1 },
-  { label: 'CRM Completo com Funil de Vendas (Kanban)', minOrder: 2 },
-  { label: 'Relatórios, Curva ABC, Gráficos e Exportar Excel/PDF', minOrder: 2 },
-  { label: 'Clientes LGPD, Despesas e Gestão de Equipe (RBAC)', minOrder: 2 },
-  { label: 'Usuários Ilimitados na conta', minOrder: 3 },
-  { label: 'Loja Online própria (GESTE Loja) integrada ao estoque', minOrder: 3 },
-  { label: 'Pedidos Online, Chat interno, Rastreio e Emissão de NF-e', minOrder: 3 },
-  { label: 'Cupons, Ofertas Relâmpago, Checkout Online e Campanhas WhatsApp', minOrder: 4 },
-  { label: 'Avaliações na Vitrine + Domínio próprio personalizado', minOrder: 4 },
-  { label: 'Apps Android Nativos (GESTE Gestão + GESTE Loja)', minOrder: 5 },
-  { label: 'Notificações Push no celular (mesmo fora do app) + Suporte VIP', minOrder: 5 },
+  { label: 'Produtos, Ficha Técnica, Estoque Atual, Movimentações e Compras', basicVal: 'Incluso', fullVal: 'Incluso' },
+  { label: 'CRM Kanban, Relatórios, Curva ABC, Excel/PDF e Despesas', basicVal: 'Incluso', fullVal: 'Incluso' },
+  { label: 'Loja Online própria (nomedaloja.geste.app.br) + Conta Mercado Pago própria', basicVal: 'Incluso', fullVal: 'Incluso' },
+  { label: 'Ordens de Serviço (Online Agendada + Presencial) e Chat interno', basicVal: 'Incluso', fullVal: 'Incluso' },
+  { label: 'Cupons de Desconto, Ofertas Relâmpago, Avaliações e NF-e/DANFE', basicVal: 'Incluso', fullVal: 'Incluso' },
+  { label: 'Limite de Pedidos por Dia na Plataforma', basicVal: 'Até 30 / dia', fullVal: 'Ilimitados' },
+  { label: 'Usuários da Equipe (RBAC)', basicVal: 'Até 20', fullVal: 'Ilimitados' },
+  { label: 'Aplicativos Android Nativos (GESTE Gestão + GESTE Loja)', basicVal: '—', fullVal: 'Incluso' },
+  { label: 'Notificações Push 24h no celular + Suporte VIP', basicVal: '—', fullVal: 'Incluso' },
 ];
 
-const TAB_MIN_PLAN = {
-  relatorios: 'fluxo',
-  crm: 'fluxo',
-  pedidos: 'impulso',
-};
+const TAB_MIN_PLAN = {};
 
 const getStatusDetails = (qty) => { const quantity = Number(qty);
   if (quantity <= 5) return { text: 'Estoque Crítico', className: 'status-critical' };
@@ -414,7 +354,7 @@ function App() {
     }
   }, []);
 
-  const [planBillingView, setPlanBillingView] = useState('license'); // 'license' | 'monthly'
+  const [planBillingView, setPlanBillingView] = useState('monthly');
   const [isUpdatingPlan, setIsUpdatingPlan] = useState(false);
   const [isPayingPlan, setIsPayingPlan] = useState(false);
   const [planPixPayment, setPlanPixPayment] = useState(null);
@@ -2368,7 +2308,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     const resetHtml = `
       <div style="font-family: 'Segoe UI', Arial, sans-serif; color: #1F2937; max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #E5E7EB; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);">
         <div style="background: linear-gradient(135deg, #FF921C 0%, #ECA427 100%); padding: 28px 24px; text-align: center; color: #ffffff;">
-          <img src="https://painel.geste.app.br/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 16px; border: 3px solid rgba(255,255,255,0.85); margin-bottom: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+          <img src="https://adm.geste.app.br/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 16px; border: 3px solid rgba(255,255,255,0.85); margin-bottom: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
           <h1 style="margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -0.01em;">${appTitle}</h1>
           <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.95;">Redefinição Segura de Senha</p>
         </div>
@@ -2604,7 +2544,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     const otpHtml = `
       <div style="font-family: 'Segoe UI', Arial, sans-serif; color: #1F2937; max-width: 560px; margin: 0 auto; background: #ffffff; padding: 32px; border-radius: 14px; border-top: 5px solid #FF921C; box-shadow: 0 8px 24px rgba(0,0,0,0.08);">
         <div style="text-align: center; margin-bottom: 24px;">
-          <img src="https://painel.geste.app.br/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 14px; margin-bottom: 10px;" />
+          <img src="https://adm.geste.app.br/favicon.jpg" alt="GESTE" style="width: 68px; height: 68px; border-radius: 14px; margin-bottom: 10px;" />
           <h1 style="color: #FF921C; margin: 0; font-size: 24px; font-weight: 800;">GESTE Gestão</h1>
           <p style="color: #64748B; font-size: 13px; margin: 4px 0 0;">Confirmação de E-mail Empresarial</p>
         </div>
@@ -2707,8 +2647,8 @@ Tenha um dia incrível e cheio de alegrias!`);
         (c.cnpj || '').replace(/\D/g, '') === (p.companyCnpj || '').replace(/\D/g, '')
       );
       const assignedPlan = p.isNewCompany
-        ? (p.selectedPlan || 'base')
-        : (existingComp?.plan || 'infinito');
+        ? normalizePlanId(p.selectedPlan || 'basico')
+        : normalizePlanId(existingComp?.plan || 'completo');
       const assignedStatus = p.isNewCompany
         ? 'trial'
         : (existingComp?.planStatus || 'active');
@@ -2728,7 +2668,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         planStatus: assignedStatus,
         trialStartedAt: p.isNewCompany ? nowIso : (existingComp?.trialStartedAt || null),
         trialEndsAt: assignedTrialEnds,
-        planBillingMode: p.planBillingMode || 'license',
+        planBillingMode: 'monthly',
         emailVerifiedByOtp: true,
         emailVerifiedAt: nowIso,
         passwordHint: makePasswordHint(p.password),
@@ -2751,7 +2691,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           compPayload.planStatus = 'trial';
           compPayload.trialStartedAt = nowIso;
           compPayload.trialEndsAt = trialEndsIso;
-          compPayload.planBillingMode = p.planBillingMode || 'license';
+          compPayload.planBillingMode = 'monthly';
           compPayload.planUpdatedAt = nowIso;
         }
         await setDoc(compRef, compPayload, { merge: true });
@@ -2891,7 +2831,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         setIsLoggingIn(false);
       }
     } else {
-      if (loginData.role === 'Vendedor' && !loginData.phone) {
+      if (loginData.companySelect !== 'NEW' && !loginData.phone) {
         setAuthFeedback({ type: 'error', title: 'Telefone obrigatório', text: 'O telefone/WhatsApp é obrigatório para vendedores.' });
         return;
       }
@@ -2946,9 +2886,9 @@ Tenha um dia incrível e cheio de alegrias!`);
               companySlug: slugifyStoreName(loginData.companySlug || loginData.company),
               role: loginData.companySelect === 'NEW' ? 'Administrador' : 'Vendedor',
               isNewCompany: loginData.companySelect === 'NEW',
-              selectedPlan: loginData.selectedPlan || 'base',
-              planBillingMode: loginData.planBillingMode || 'license',
-              phone: loginData.phone || '',
+              selectedPlan: normalizePlanId(loginData.selectedPlan || 'basico'),
+              planBillingMode: 'monthly',
+              phone: loginData.companySelect === 'NEW' ? '' : (loginData.phone || ''),
               companyMpPublicKey: (loginData.companyMpPublicKey || '').trim(),
               companyMpAccessToken: (loginData.companyMpAccessToken || '').trim(),
             }
@@ -3666,7 +3606,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                             return (
                               <div translate="no" className="notranslate" style={{ marginTop: '0.45rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.75rem', fontSize: '0.75rem', color: '#475569', lineHeight: 1.5 }}>
                                 <div>Subdomínio da Loja (Instagram/Bio): <strong style={{ color: '#c2410c' }}>{`https://${previewSlug}.geste.app.br`}</strong></div>
-                                <div>Link da Equipe (Vendedores): <strong style={{ color: '#0f172a' }}>{`painel.geste.app.br/?empresa=${previewSlug}`}</strong></div>
+                                <div>Link da Equipe (Vendedores): <strong style={{ color: '#0f172a' }}>{`adm.geste.app.br/?empresa=${previewSlug}`}</strong></div>
                               </div>
                             );
                           })()}
@@ -3761,50 +3701,32 @@ Tenha um dia incrível e cheio de alegrias!`);
                           )}
                         </div>
 
-                        {/* Seleção do Pacote GESTE no ato do cadastro de nova empresa */}
+                        {/* Seleção do Plano Mensal GESTE no ato do cadastro de nova empresa */}
                         {(() => {
-                          const regBilling = loginData.planBillingMode || 'license';
-                          const regPlanId = loginData.selectedPlan || 'base';
+                          const regPlanId = normalizePlanId(loginData.selectedPlan || 'basico');
                           const selectedPlanDetails = GESTE_PLANS.find(p => p.id === regPlanId) || GESTE_PLANS[0];
                           return (
                             <div className="register-plan-picker">
                               <div className="register-plan-picker-head">
                                 <div>
                                   <div className="register-plan-picker-title">
-                                    <IconSparkles size={15} style={{ color: '#FF921C' }} /> Escolha seu Pacote · 30 dias grátis
+                                    <IconSparkles size={15} style={{ color: '#FF921C' }} /> Escolha seu Plano Mensal · 30 dias grátis
                                   </div>
                                   <div className="register-plan-picker-sub">
-                                    Teste gratuitamente por 30 dias sem compromisso. Pague apenas ao ativar ou fazer upgrade.
+                                    Assinatura mensal sem fidelidade. Teste gratuitamente por 30 dias.
                                   </div>
-                                </div>
-                                <div className="register-plan-billing-mini">
-                                  <button
-                                    type="button"
-                                    className={regBilling === 'license' ? 'active' : ''}
-                                    onClick={() => setLoginData({ ...loginData, planBillingMode: 'license' })}
-                                  >
-                                    Licença
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={regBilling === 'monthly' ? 'active' : ''}
-                                    onClick={() => setLoginData({ ...loginData, planBillingMode: 'monthly' })}
-                                  >
-                                    Mensal
-                                  </button>
                                 </div>
                               </div>
 
                               <div className="register-plan-options">
                                 {GESTE_PLANS.map(plan => {
                                   const isSel = plan.id === regPlanId;
-                                  const val = regBilling === 'monthly' ? plan.monthlyPrice : plan.licensePrice;
                                   return (
                                     <button
                                       key={plan.id}
                                       type="button"
                                       className={`register-plan-option ${isSel ? 'selected' : ''}`}
-                                      onClick={() => setLoginData({ ...loginData, selectedPlan: plan.id })}
+                                      onClick={() => setLoginData({ ...loginData, selectedPlan: plan.id, planBillingMode: 'monthly' })}
                                     >
                                       <div className="register-plan-option-top">
                                         <span className="register-plan-radio" aria-hidden="true">
@@ -3814,7 +3736,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                                           <div className="register-plan-option-name-row">
                                             <strong>{plan.name}</strong>
                                             {plan.badge && (
-                                              <span className={`register-plan-mini-badge ${plan.id === 'infinito' ? 'dark' : ''}`}>
+                                              <span className={`register-plan-mini-badge ${plan.id === 'completo' ? 'dark' : ''}`}>
                                                 {plan.badge}
                                               </span>
                                             )}
@@ -3822,8 +3744,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                                           <span className="register-plan-option-tag">{plan.tagline}</span>
                                         </div>
                                         <div className="register-plan-option-price">
-                                          <strong>R$ {val.toLocaleString('pt-BR')}</strong>
-                                          <span>{regBilling === 'monthly' ? '/mês' : 'único'}</span>
+                                          <strong>R$ {plan.monthlyPrice.toLocaleString('pt-BR')}</strong>
+                                          <span>/mês</span>
                                         </div>
                                       </div>
 
@@ -3860,26 +3782,28 @@ Tenha um dia incrível e cheio de alegrias!`);
 
                     {loginData.companySelect && loginData.companySelect !== 'NEW' && (() => {
                       const chosenComp = companies.find(c => c.cnpj === loginData.companySelect);
-                      const compPlan = GESTE_PLANS.find(p => p.id === (chosenComp?.plan || 'infinito')) || GESTE_PLANS[4];
+                      const compPlan = GESTE_PLANS.find(p => p.id === normalizePlanId(chosenComp?.plan || 'completo')) || GESTE_PLANS[1];
                       return (
                         <div className="register-existing-plan-note">
                           <IconSparkles size={15} style={{ color: '#FF921C', flexShrink: 0 }} />
                           <span>
-                            Pacote ativo desta empresa: <strong>{compPlan.name}</strong> ({compPlan.tagline}).
+                            Plano ativo desta empresa: <strong>{compPlan.name}</strong> ({compPlan.tagline}).
                           </span>
                         </div>
                       );
                     })()}
-                    <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                      <label>Seu WhatsApp</label>
-                      <input 
-                        type="text" 
-                        required 
-                        placeholder="(00) 00000-0000"
-                        value={loginData.phone}
-                        onChange={handlePhoneChangeAdmin}
-                      />
-                    </div>
+                    {loginData.companySelect !== 'NEW' && (
+                      <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+                        <label>Seu WhatsApp</label>
+                        <input 
+                          type="text" 
+                          required 
+                          placeholder="(00) 00000-0000"
+                          value={loginData.phone}
+                          onChange={handlePhoneChangeAdmin}
+                        />
+                      </div>
+                    )}
                     {loginData.companySelect !== 'NEW' && (
                       <div className="form-group" style={{ marginBottom: '1.5rem' }}>
                         <label>Cargo (Perfil de Acesso)</label>
@@ -3921,7 +3845,6 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
           {!insideApp && <div className="responsive-admin-login-image"></div>}
         </div>
-        <AppInstallBanner />
       </div>
     );
   }
@@ -4034,8 +3957,16 @@ Tenha um dia incrível e cheio de alegrias!`);
   const activeCompanyRecord = companies.find(c =>
     (c.cnpj || '').replace(/\D/g, '') === (currentUser.companyCnpj || currentUser.cnpj || '').replace(/\D/g, '')
   );
-  const currentPlanId = activeCompanyRecord?.plan || currentUser.plan || 'infinito';
-  const currentPlanObj = GESTE_PLANS.find(p => p.id === currentPlanId) || GESTE_PLANS[GESTE_PLANS.length - 1];
+  const currentPlanId = normalizePlanId(activeCompanyRecord?.plan || currentUser.plan || 'completo');
+  const currentPlanObj = GESTE_PLANS.find(p => p.id === currentPlanId) || GESTE_PLANS[1];
+  const todayIsoDate = new Date().toLocaleDateString('en-CA');
+  const todayOrdersCount = deals.filter(d => {
+    const dt = d.date || d.createdAt;
+    if (!dt) return false;
+    try { return new Date(dt).toLocaleDateString('en-CA') === todayIsoDate; } catch { return false; }
+  }).length;
+  const dailyOrdersLimit = currentPlanObj.dailyOrdersLimit;
+  const planAllowsApps = !!currentPlanObj.allowsApps;
   const planStatus = activeCompanyRecord?.planStatus || currentUser.planStatus || 'active';
   const trialEndsAtRaw = activeCompanyRecord?.trialEndsAt || currentUser.trialEndsAt || null;
   const trialDaysLeft = trialEndsAtRaw
@@ -4051,12 +3982,13 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   // Pagamento online PIX direto na tela (Mercado Pago) com ativação automática do pacote
-  const handlePayAndActivatePlan = async (targetPlan, billingMode = planBillingView) => {
+  const handlePayAndActivatePlan = async (targetPlan) => {
+    const billingMode = 'monthly';
     setIsPayingPlan(true);
     setPlanPaymentFeedback(null);
     try {
-      const amount = billingMode === 'monthly' ? targetPlan.monthlyPrice : targetPlan.licensePrice;
-      const modeLabel = billingMode === 'monthly' ? 'Plano Mensal' : 'Licença Completa';
+      const amount = targetPlan.monthlyPrice;
+      const modeLabel = 'Assinatura Mensal';
       const fullName = (currentUser.name || 'Cliente GESTE').trim();
       const parts = fullName.split(/\s+/);
       const firstName = parts[0] || 'Cliente';
@@ -4119,10 +4051,8 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   const handleRequestPlanUpgrade = (targetPlan) => {
-    const priceLabel = planBillingView === 'monthly'
-      ? `R$ ${targetPlan.monthlyPrice.toLocaleString('pt-BR')}/mês`
-      : `R$ ${targetPlan.licensePrice.toLocaleString('pt-BR')} (Licença Completa)`;
-    const msg = `Olá! Tenho interesse no pacote *${targetPlan.name}* (${priceLabel}) para a empresa *${currentUser.company || 'Minha Empresa'}* (CNPJ: ${currentUser.companyCnpj || currentUser.cnpj || 'não informado'}).`;
+    const priceLabel = `R$ ${targetPlan.monthlyPrice.toLocaleString('pt-BR')}/mês`;
+    const msg = `Olá! Tenho interesse na assinatura *${targetPlan.name}* (${priceLabel}) para a empresa *${currentUser.company || 'Minha Empresa'}* (CNPJ: ${currentUser.companyCnpj || currentUser.cnpj || 'não informado'}).`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -4413,7 +4343,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         </>
       )}
 
-      <AppInstallBanner />
+      {planAllowsApps && <AppInstallBanner />}
 
       {/* Barra Inferior Fixa: EXCLUSIVA do aplicativo Android (APK) */}
       {insideApp && (
@@ -4898,7 +4828,7 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         )}
 
-        {/* Tela Dedicada de Planos & Upgrade (5 Pacotes GESTE) */}
+        {/* Tela Dedicada de Planos & Assinatura Mensal (2 Planos GESTE) */}
         {activeTab === 'planos' && (
           <div className="plans-page">
             {planPaymentFeedback && (
@@ -4906,51 +4836,92 @@ Tenha um dia incrível e cheio de alegrias!`);
                 {planPaymentFeedback.text}
               </div>
             )}
+
+            {/* [TEMP_PLAN_TESTER_START] Simulador temporário de teste de planos — fácil de remover depois */}
+            {isAdmin && (
+              <div style={{ background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: '14px', padding: '0.95rem 1.2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                <div style={{ fontSize: '0.82rem', color: '#78350f', lineHeight: 1.45 }}>
+                  <strong>Simulador de Planos (Modo Teste Temporário):</strong> alterne instantaneamente entre os 2 planos abaixo para testar como o painel, o limite de <strong>30 pedidos/dia</strong> na loja e o acesso aos Apps Android se comportam.
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={isUpdatingPlan}
+                    onClick={() => handleAdminChangeCompanyPlan('basico', 'active')}
+                    style={{
+                      padding: '0.48rem 0.9rem',
+                      borderRadius: '9px',
+                      border: currentPlanObj.id === 'basico' ? '2px solid #c2410c' : '1px solid #d97706',
+                      background: currentPlanObj.id === 'basico' ? '#c2410c' : '#ffffff',
+                      color: currentPlanObj.id === 'basico' ? '#ffffff' : '#92400e',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {currentPlanObj.id === 'basico' ? '✓ Testando: Básico (30/dia)' : 'Testar Plano Básico'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isUpdatingPlan}
+                    onClick={() => handleAdminChangeCompanyPlan('completo', 'active')}
+                    style={{
+                      padding: '0.48rem 0.9rem',
+                      borderRadius: '9px',
+                      border: currentPlanObj.id === 'completo' ? '2px solid #0f172a' : '1px solid #334155',
+                      background: currentPlanObj.id === 'completo' ? '#0f172a' : '#ffffff',
+                      color: currentPlanObj.id === 'completo' ? '#ffffff' : '#0f172a',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {currentPlanObj.id === 'completo' ? '✓ Testando: Completo (Ilimitado)' : 'Testar Plano Completo'}
+                  </button>
+                </div>
+              </div>
+            )}
+            {/* [TEMP_PLAN_TESTER_END] */}
+
             <div className="plans-hero-card">
               <div className="plans-hero-left">
                 <span className="plans-current-badge">
-                  <IconSparkles size={14} /> {isTrialActive ? `Teste grátis (${trialDaysLeft}d) · ${currentPlanObj.name}` : isTrialExpired ? `Teste expirado · ${currentPlanObj.name}` : `Plano ativo: ${currentPlanObj.name}`}
+                  <IconSparkles size={14} /> {isTrialActive ? `Teste grátis (${trialDaysLeft}d) · ${currentPlanObj.name}` : isTrialExpired ? `Teste expirado · ${currentPlanObj.name}` : `Assinatura ativa: ${currentPlanObj.name}`}
                 </span>
-                <h2>30 dias grátis para testar · Ativação automática após pagamento</h2>
+                <h2>Assinatura Mensal GESTE · 30 dias grátis para testar</h2>
                 <p>
-                  Escolha o pacote ideal para o momento da sua empresa. Ao realizar o pagamento online (PIX ou Cartão até 12x), o sistema reconhece a aprovação e libera todos os módulos na hora.
+                  Todas as funcionalidades da plataforma ficam liberadas desde o primeiro dia. Escolha entre o <strong>Plano Básico</strong> (até 30 pedidos/dia, sem aplicativos) ou o <strong>Plano Completo</strong> (tudo ilimitado + Apps Android e Push 24h).
                 </p>
               </div>
-              <div className="plans-billing-toggle" role="tablist" aria-label="Modalidade de pagamento">
-                <button
-                  type="button"
-                  className={planBillingView === 'license' ? 'active' : ''}
-                  onClick={() => setPlanBillingView('license')}
-                >
-                  Licença Completa
-                </button>
-                <button
-                  type="button"
-                  className={planBillingView === 'monthly' ? 'active' : ''}
-                  onClick={() => setPlanBillingView('monthly')}
-                >
-                  Plano Mensal (SaaS)
-                </button>
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.85rem 1.1rem', minWidth: '210px' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', color: '#64748b' }}>Uso Diário da Empresa</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#0f172a', marginTop: '0.2rem' }}>
+                  {dailyOrdersLimit
+                    ? `${todayOrdersCount} / ${dailyOrdersLimit} pedidos hoje`
+                    : `${todayOrdersCount} pedidos hoje · Ilimitado`}
+                </div>
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: planAllowsApps ? '#15803d' : '#b45309', marginTop: '0.2rem' }}>
+                  Apps Android &amp; Push: {planAllowsApps ? 'Liberados' : 'Exclusivo do Completo'}
+                </div>
               </div>
             </div>
 
-            {/* Grade dos 5 Pacotes */}
-            <div className="plans-grid">
+            {/* Grade dos 2 Planos Mensais */}
+            <div className="plans-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
               {GESTE_PLANS.map((plan) => {
                 const isCurrent = plan.id === currentPlanObj.id;
                 const isHigher = plan.order > currentPlanObj.order;
-                const displayPrice = planBillingView === 'monthly' ? plan.monthlyPrice : plan.licensePrice;
 
                 return (
                   <div
                     key={plan.id}
-                    className={`plan-card ${plan.badge === 'Mais Procurado' ? 'featured' : ''} ${plan.id === 'infinito' ? 'ultimate' : ''} ${isCurrent ? 'current' : ''}`}
+                    className={`plan-card ${plan.id === 'completo' ? 'ultimate featured' : ''} ${isCurrent ? 'current' : ''}`}
                   >
                     <div className="plan-card-top">
                       <div className="plan-card-header-row">
-                        <span className="plan-step-pill">Pacote {plan.order}</span>
+                        <span className="plan-step-pill">Plano {plan.order}</span>
                         {plan.badge && (
-                          <span className={`plan-highlight-badge ${plan.id === 'infinito' ? 'dark' : ''}`}>
+                          <span className={`plan-highlight-badge ${plan.id === 'completo' ? 'dark' : ''}`}>
                             {plan.badge}
                           </span>
                         )}
@@ -4961,15 +4932,11 @@ Tenha um dia incrível e cheio de alegrias!`);
 
                       <div className="plan-price-block">
                         <span className="plan-currency">R$</span>
-                        <span className="plan-amount">{displayPrice.toLocaleString('pt-BR')}</span>
-                        <span className="plan-period">
-                          {planBillingView === 'monthly' ? '/mês' : ' implantação'}
-                        </span>
+                        <span className="plan-amount">{plan.monthlyPrice.toLocaleString('pt-BR')}</span>
+                        <span className="plan-period">/mês</span>
                       </div>
                       <div className="plan-alt-price">
-                        {planBillingView === 'monthly'
-                          ? `Ou licença completa por R$ ${plan.licensePrice.toLocaleString('pt-BR')}`
-                          : `Ou assinatura mensal de R$ ${plan.monthlyPrice.toLocaleString('pt-BR')}/mês`}
+                        Assinatura mensal · sem fidelidade · liberação instantânea via PIX
                       </div>
                     </div>
 
@@ -4992,25 +4959,25 @@ Tenha um dia incrível e cheio de alegrias!`);
                     <div className="plan-card-footer">
                       {isCurrent && planStatus === 'active' ? (
                         <button type="button" className="plan-cta-btn current" disabled>
-                          Plano Ativo e Pago
+                          Assinatura Ativa
                         </button>
                       ) : isCurrent && (isTrialActive || isTrialExpired) ? (
                         <button
                           type="button"
                           className="plan-cta-btn primary"
                           disabled={isPayingPlan}
-                          onClick={() => handlePayAndActivatePlan(plan, planBillingView)}
+                          onClick={() => handlePayAndActivatePlan(plan)}
                         >
-                          {isPayingPlan ? 'Abrindo pagamento...' : `Ativar ${plan.name.replace('GESTE ', '')} Agora`}
+                          {isPayingPlan ? 'Gerando PIX...' : `Assinar ${plan.name.replace('GESTE ', '')} Agora`}
                         </button>
                       ) : isHigher ? (
                         <button
                           type="button"
-                          className={`plan-cta-btn ${plan.badge === 'Mais Procurado' || plan.id === 'infinito' ? 'primary' : 'outline'}`}
+                          className="plan-cta-btn primary"
                           disabled={isPayingPlan}
-                          onClick={() => handlePayAndActivatePlan(plan, planBillingView)}
+                          onClick={() => handlePayAndActivatePlan(plan)}
                         >
-                          {isPayingPlan ? 'Abrindo pagamento...' : `Pagar e Liberar ${plan.name.replace('GESTE ', '')}`}
+                          {isPayingPlan ? 'Gerando PIX...' : `Fazer Upgrade para ${plan.name.replace('GESTE ', '')}`}
                         </button>
                       ) : (
                         <button
@@ -5027,25 +4994,24 @@ Tenha um dia incrível e cheio de alegrias!`);
               })}
             </div>
 
-            {/* Matriz Comparativa Completa */}
+            {/* Matriz Comparativa dos 2 Planos */}
             <div className="plans-comparison-card">
               <div className="plans-comparison-header">
-                <h3>Comparativo Completo de Recursos</h3>
-                <p>Veja exatamente o que cada pacote desbloqueia na sua plataforma GESTE.</p>
+                <h3>Comparativo Completo: Básico vs Completo</h3>
+                <p>Sem módulos travados — a diferença está no limite diário de pedidos, usuários e acesso aos aplicativos Android nativos.</p>
               </div>
               <div className="table-container" style={{ boxShadow: 'none', borderRadius: 0 }}>
                 <table className="plans-compare-table">
                   <thead>
                     <tr>
-                      <th>Recurso / Módulo</th>
+                      <th>Recurso / Capacidade</th>
                       {GESTE_PLANS.map(p => (
                         <th key={p.id} style={{ textAlign: 'center' }}>
                           <div style={{ fontWeight: 700, color: p.id === currentPlanObj.id ? '#FF921C' : '#0f172a' }}>
                             {p.name.replace('GESTE ', '')}
                           </div>
-                          <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#64748b', textTransform: 'none' }}>
-                            R$ {(planBillingView === 'monthly' ? p.monthlyPrice : p.licensePrice).toLocaleString('pt-BR')}
-                            {planBillingView === 'monthly' ? '/mês' : ''}
+                          <div style={{ fontSize: '0.72rem', fontWeight: 600, color: '#64748b', textTransform: 'none' }}>
+                            R$ {p.monthlyPrice.toLocaleString('pt-BR')}/mês
                           </div>
                         </th>
                       ))}
@@ -5055,17 +5021,12 @@ Tenha um dia incrível e cheio de alegrias!`);
                     {PLAN_COMPARISON_ROWS.map((row, idx) => (
                       <tr key={idx}>
                         <td style={{ fontWeight: 500, color: '#1e293b' }}>{row.label}</td>
-                        {GESTE_PLANS.map(p => (
-                          <td key={p.id} style={{ textAlign: 'center' }}>
-                            {p.order >= row.minOrder ? (
-                              <span className="plan-matrix-yes" aria-label="Incluso">
-                                <IconCheck size={14} />
-                              </span>
-                            ) : (
-                              <span className="plan-matrix-no" aria-label="Não incluso">—</span>
-                            )}
-                          </td>
-                        ))}
+                        <td style={{ textAlign: 'center', fontWeight: 700, color: row.basicVal === '—' ? '#94a3b8' : (row.basicVal.includes('30') ? '#c2410c' : '#16a34a') }}>
+                          {row.basicVal}
+                        </td>
+                        <td style={{ textAlign: 'center', fontWeight: 800, color: '#15803d' }}>
+                          {row.fullVal}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -5234,7 +5195,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 {isManager && (() => {
                   const slug = effectiveCompanySlug || 'minha-loja';
                   const storeUrl = `https://${slug}.geste.app.br`;
-                  const teamUrl = `https://painel.geste.app.br/?empresa=${slug}`;
+                  const teamUrl = `https://adm.geste.app.br/?empresa=${slug}`;
                   return (
                     <div className="form-group" style={{ gridColumn: '1 / -1', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.9rem 1rem' }}>
                       <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#c2410c', marginBottom: '0.45rem' }}>
@@ -5426,8 +5387,20 @@ Tenha um dia incrível e cheio de alegrias!`);
 
         {activeTab === 'pedidos' && !isTabLocked('pedidos') && (
           <>
-            <div className="toolbar glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="toolbar glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
               <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Pedidos Solicitados (Vitrine)</h2>
+              {dailyOrdersLimit && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', background: todayOrdersCount >= dailyOrdersLimit ? '#fef2f2' : '#fff7ed', border: `1px solid ${todayOrdersCount >= dailyOrdersLimit ? '#fecaca' : '#fed7aa'}`, padding: '0.45rem 0.85rem', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 700, color: todayOrdersCount >= dailyOrdersLimit ? '#b91c1c' : '#c2410c' }}>
+                  <span>Plano Básico: {todayOrdersCount} / {dailyOrdersLimit} pedidos hoje</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('planos')}
+                    style={{ background: '#c2410c', color: '#fff', border: 'none', borderRadius: '999px', padding: '0.2rem 0.6rem', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Liberar Ilimitado
+                  </button>
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
               <div>
@@ -7234,7 +7207,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             {isAdmin && (() => {
               const currentSlug = effectiveCompanySlug || 'minha-loja';
               const storeDirectUrl = `https://${currentSlug}.geste.app.br`;
-              const teamDirectUrl = `https://painel.geste.app.br/?empresa=${currentSlug}`;
+              const teamDirectUrl = `https://adm.geste.app.br/?empresa=${currentSlug}`;
               const customSubdomain = `${currentSlug}.geste.app.br`;
               return (
                 <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
