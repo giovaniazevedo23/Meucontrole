@@ -152,7 +152,7 @@ export function exportServiceOrderPdf(os, companyName = 'GESTE', companyCnpj = '
   y = (doc.lastAutoTable?.finalY || y + 40) + 9;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('2. Detalhamento do Serviço & Produto', 14, y);
+  doc.text('2. Detalhamento do Serviço e Produto', 14, y);
   y += 4;
   const schedLabel = os.scheduledDate
     ? `${os.scheduledDate.split('-').reverse().join('/')}${os.scheduledTime ? ` às ${os.scheduledTime}` : ''}`

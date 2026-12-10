@@ -2094,7 +2094,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         <div style={{ gridColumn: '1 / -1', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', marginTop: '0.25rem', marginBottom: '0.5rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem' }}>
             <div>
-              <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>Características &amp; Ficha Técnica</div>
+              <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>Características e Ficha Técnica</div>
               <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Aparece organizada como tabela técnica na página do produto na loja virtual.</div>
             </div>
             <button
@@ -4064,11 +4064,11 @@ Tenha um dia incrível e cheio de alegrias!`);
     { id: 'sistema', title: 'Sistema', subtitle: 'Configurações gerais', Icon: IconSettings },
   ];
   const activeTabInfo = activeTab === 'hub'
-    ? { id: 'hub', title: 'Menu & Perfil', subtitle: 'Sua conta e módulos' }
+    ? { id: 'hub', title: 'Menu e Perfil', subtitle: 'Sua conta e módulos' }
     : activeTab === 'perfil'
       ? { id: 'perfil', title: 'Meu Perfil', subtitle: 'Dados pessoais, empresa e acesso' }
       : activeTab === 'planos'
-        ? { id: 'planos', title: 'Planos & Upgrade', subtitle: 'Escolha o pacote ideal para o crescimento da sua empresa' }
+        ? { id: 'planos', title: 'Planos e Upgrade', subtitle: 'Escolha o pacote ideal para o crescimento da sua empresa' }
         : (navTabs.find(t => t.id === activeTab) || navTabs[1]);
   const insideApp = isRunningInAndroidApp();
 
@@ -4281,7 +4281,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       items: ['crm', 'compras', 'relatorios']
     },
     {
-      label: 'Conta & Sistema',
+      label: 'Conta e Sistema',
       items: ['planos', 'perfil', 'sistema']
     }
   ];
@@ -4400,7 +4400,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 }}
               >
                 <IconSparkles size={19} className="mobile-sidebar-icon" />
-                <span className="mobile-sidebar-label">Planos & Upgrade</span>
+                <span className="mobile-sidebar-label">Planos e Upgrade</span>
               </button>
             </nav>
 
@@ -4550,7 +4550,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                         }}
                       >
                         <IconSparkles size={18} className="desktop-sidebar-link-icon" />
-                        <span className="desktop-sidebar-link-text">Planos & Upgrade</span>
+                        <span className="desktop-sidebar-link-text">Planos e Upgrade</span>
                         <span className="desktop-sidebar-plan-tag">{currentPlanObj.name.replace('GESTE ', '')}</span>
                       </button>
                     );
@@ -5020,7 +5020,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                     : `${todayOrdersCount} pedidos hoje · Ilimitado`}
                 </div>
                 <div style={{ fontSize: '0.75rem', fontWeight: 700, color: planAllowsApps ? '#15803d' : '#b45309', marginTop: '0.2rem' }}>
-                  Apps Android &amp; Push: {planAllowsApps ? 'Liberados' : 'Exclusivo do Completo'}
+                  Apps Android e Push: {planAllowsApps ? 'Liberados' : 'Exclusivo do Completo'}
                 </div>
               </div>
             </div>
@@ -5318,7 +5318,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   return (
                     <div className="form-group" style={{ gridColumn: '1 / -1', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.9rem 1rem' }}>
                       <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#c2410c', marginBottom: '0.45rem' }}>
-                        Link Exclusivo da Sua Loja & Equipe
+                        Link Exclusivo da Sua Loja e Equipe
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.82rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -5464,7 +5464,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             </div>
 
             {/* Ações da Conta */}
-            <div className="mobile-hub-section-title">Conta & Preferências</div>
+            <div className="mobile-hub-section-title">Conta e Preferências</div>
             <div className="mobile-hub-actions-list">
               <button
                 type="button"
@@ -5649,7 +5649,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               <div className="toolbar glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
                 <div>
-                  <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.3rem' }}>Serviços, Agendamentos &amp; Ordens de Serviço</h2>
+                  <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.3rem' }}>Serviços, Agendamentos e Ordens de Serviço</h2>
                   <p style={{ margin: '0.25rem 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
                     Gerencie agendamentos da loja online (com senha e horário único), cadastre unidades/tipos de serviço e registre o que foi feito em cada atendimento.
                   </p>
@@ -5661,7 +5661,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                     onClick={() => setShowServiceSettingsPanel(prev => !prev)}
                     style={{ padding: '0.68rem 1.05rem', borderRadius: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
                   >
-                    <IconSliders size={15} /> {showServiceSettingsPanel ? 'Fechar Cadastros' : 'Unidades, Serviços & Horários'}
+                    <IconSliders size={15} /> {showServiceSettingsPanel ? 'Fechar Cadastros' : 'Unidades, Serviços e Horários'}
                   </button>
                   <button
                     type="button"
@@ -5687,7 +5687,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                     <div>
                       <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#0f172a', fontWeight: 800 }}>
-                        Configuração do Portal de Serviços (Unidades, Tipos de Serviço &amp; Horários)
+                        Configuração do Portal de Serviços (Unidades, Tipos de Serviço e Horários)
                       </h3>
                       <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
                         Disponível para Administradores e Vendedores. Tudo o que for cadastrado aqui aparece automaticamente para o cliente escolher ao agendar na loja.
@@ -6069,7 +6069,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                               onClick={() => handleUpdateServiceOrderStatus(os, 'Concluída', 'Pago')}
                               style={{ flex: 1, padding: '0.48rem 0.65rem', borderRadius: '8px', border: 'none', background: '#16a34a', color: '#ffffff', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
                             >
-                              Concluir &amp; Receber
+                              Concluir e Receber
                             </button>
                           )}
                           <button
@@ -6505,7 +6505,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               <IconLock size={24} />
             </div>
             <h3 style={{ margin: '0 0 0.45rem', color: '#0f172a', fontSize: '1.15rem', fontWeight: 800 }}>
-              Acesso Gerencial (Relatórios & Detalhamento)
+              Acesso Gerencial (Relatórios e Detalhamento)
             </h3>
             <p style={{ margin: '0 0 1.25rem', fontSize: '0.88rem', color: '#64748b', lineHeight: 1.55 }}>
               Os relatórios gerenciais, Curva ABC e indicadores detalhados são exclusivos para <strong>Administrador</strong> e <strong>Subadministrador</strong>. Caso precise deste acesso, solicite ao Administrador da empresa para atualizar o seu cargo em <strong>Sistema → Equipe</strong>.
@@ -7396,7 +7396,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.9rem' }}>
                   <div>
                     <h3 style={{ margin: 0, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                      <IconSparkles size={18} style={{ color: '#FF921C' }} /> Pacote & Licença da Empresa
+                      <IconSparkles size={18} style={{ color: '#FF921C' }} /> Pacote e Assinatura da Empresa
                     </h3>
                     <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
                       Plano ativo para <strong>{currentUser.company}</strong>: <strong>{currentPlanObj.name}</strong>. Alterne abaixo para liberar upgrades ou demonstrar cada pacote.
@@ -7578,7 +7578,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.85rem' }}>
                     <div>
                       <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
-                        Links Exclusivos & Subdomínio da Sua Loja
+                        Links Exclusivos e Subdomínio da Sua Loja
                       </h3>
                       <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
                         Compartilhe seu link no Instagram/WhatsApp para seus clientes entrarem direto na <strong>{currentUser.company}</strong> sem ver outras lojas — e o link exclusivo da sua equipe para novos vendedores.
@@ -7684,7 +7684,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.9rem' }}>
                     <div>
                       <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
-                        Recebimentos &amp; Conta Bancária da Loja (PIX e Cartão)
+                        Recebimentos e Conta Bancária da Loja (PIX e Cartão)
                       </h3>
                       <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
                         Conecte a conta Mercado Pago da <strong>{currentUser.company}</strong> para receber o valor das vendas da sua loja online diretamente na sua própria conta, sem mexer em código.
@@ -8072,7 +8072,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <>
                   <div style={{ marginBottom: '1.15rem', textAlign: 'center' }}>
                     <h3 style={{ margin: '0 0 0.3rem 0', color: '#0f172a', fontSize: '1.08rem', fontWeight: 800 }}>
-                      Biblioteca de Registros: Clientes, Vendas, Compras &amp; Serviços
+                      Biblioteca de Registros: Clientes, Vendas, Compras e Serviços
                     </h3>
                     <p style={{ margin: '0 0 0.9rem 0', fontSize: '0.8rem', color: '#64748b' }}>
                       Histórico completo e filtrado por mês de tudo o que aconteceu na sua empresa — clientes, vendas, compras (Kanban) e serviços finalizados.
@@ -8177,7 +8177,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                     {[
                       { id: 'todos', label: 'Todos', count: filteredCustomers.length + filteredDeals.length + filteredPurchases.length + filteredServices.length },
                       { id: 'clientes', label: 'Clientes', count: filteredCustomers.length },
-                      { id: 'pedidos', label: 'Vendas & Pedidos', count: filteredDeals.length },
+                      { id: 'pedidos', label: 'Vendas e Pedidos', count: filteredDeals.length },
                       { id: 'compras', label: 'Compras', count: filteredPurchases.length },
                       { id: 'servicos', label: 'Serviços', count: filteredServices.length },
                     ].map((tab) => {
@@ -9336,7 +9336,7 @@ Tenha um dia incrível e cheio de alegrias!`);
 
               {/* Parte 2: Produto Vendido & Serviço Ofertado */}
               <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.95rem' }}>
-                <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a', marginBottom: '0.7rem' }}>2. Produto Vendido &amp; Serviço Ofertado</div>
+                <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a', marginBottom: '0.7rem' }}>2. Produto Vendido e Serviço Ofertado</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.7rem' }}>
                   <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
                     <label style={{ fontSize: '0.78rem' }}>Vincular produto do catálogo (opcional)</label>
