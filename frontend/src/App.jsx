@@ -490,7 +490,8 @@ function App() {
   
   const [searchTerm, setSearchTerm] = useState('');
   const [sistemaSearch, setSistemaSearch] = useState('');
-  const [sistemaFilter, setSistemaFilter] = useState('todos'); // 'todos' | 'clientes' | 'pedidos'
+  const [sistemaFilter, setSistemaFilter] = useState('todos'); // 'todos' | 'clientes' | 'pedidos' | 'compras' | 'servicos'
+  const [sistemaMonthFilter, setSistemaMonthFilter] = useState('ALL'); // 'ALL' | 'YYYY-MM'
   const [systemDetailsModal, setSystemDetailsModal] = useState(null);
   const [revealedPiiState, setRevealedPiiState] = useState({ uid: '', loading: false, data: null, error: '' });
   const [emailChangeModal, setEmailChangeModal] = useState(null); // { customer, newEmail, sendResetLink, loading, error, success }
@@ -886,6 +887,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [newExpense, setNewExpense] = useState({ description: '', amount: '', dueDate: '', status: 'Pendente' });
 
   // Ordens de Serviço (Online Agendadas + Presenciais)
+  const DEFAULT_SERVICE_SLOTS = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00'];
   const EMPTY_SERVICE_ORDER = {
     customerName: '',
     customerPhone: '',
@@ -893,10 +895,12 @@ Tenha um dia incrível e cheio de alegrias!`);
     customerPassword: '',
     customerCpf: '',
     customerAddress: '',
+    unitName: '',
     selectedProductId: '',
     productName: '',
     serviceName: '',
     serviceDetails: '',
+    serviceReport: '',
     scheduledDate: new Date().toISOString().slice(0, 10),
     scheduledTime: '09:00',
     totalValue: '',
@@ -913,6 +917,12 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [isNewServiceOrderModalOpen, setIsNewServiceOrderModalOpen] = useState(false);
   const [isSavingServiceOrder, setIsSavingServiceOrder] = useState(false);
   const [newServiceOrder, setNewServiceOrder] = useState(EMPTY_SERVICE_ORDER);
+  const [showServiceSettingsPanel, setShowServiceSettingsPanel] = useState(false);
+  const [newUnitDraft, setNewUnitDraft] = useState({ name: '', address: '' });
+  const [newServiceTypeDraft, setNewServiceTypeDraft] = useState({ name: '', price: '', duration: '' });
+  const [newTimeSlotDraft, setNewTimeSlotDraft] = useState('');
+  const [isSavingServiceSettings, setIsSavingServiceSettings] = useState(false);
+  const [serviceReportModal, setServiceReportModal] = useState(null); // { os, reportText, saving }
 
   const [devServices, setDevServices] = useState([]);
   const [isDevManagerOpen, setIsDevManagerOpen] = useState(false);
@@ -1895,11 +1905,15 @@ Tenha um dia incrível e cheio de alegrias!`);
         }
       }
 
-      // 3) Grava a Ordem de Serviço em service_orders
+      // 3) Grava a Ordem de Serviço em service_orders (com Senha sequencial do dia + Unidade + Relatório Técnico)
       const totalNum = Number(newServiceOrder.totalValue || 0);
+      const targetDate = newServiceOrder.scheduledDate || new Date().toISOString().slice(0, 10);
+      const sameDayCount = serviceOrders.filter(o => (o.scheduledDate || '').slice(0, 10) === targetDate).length;
+      const queueTicket = `S-${String(sameDayCount + 1).padStart(3, '0')}`;
       const osDoc = {
         id: osId,
         osNumber,
+        queueTicket,
         companyCnpj: activeCnpj,
         origin: 'Presencial',
         status: newServiceOrder.status || 'Agendada',
@@ -1911,12 +1925,14 @@ Tenha um dia incrível e cheio de alegrias!`);
         customerEmail: cleanEmail,
         customerCpf: newServiceOrder.customerCpf ? maskCpfDisplay(newServiceOrder.customerCpf) : '',
         customerAddress: (newServiceOrder.customerAddress || '').trim(),
+        unitName: (newServiceOrder.unitName || '').trim(),
         productId: selectedItem?.id || '',
         productSku: selectedItem?.sku || '',
         productName: (newServiceOrder.productName || selectedItem?.name || '').trim() || 'Serviço Avulso',
         serviceName: svcName,
         serviceDetails: (newServiceOrder.serviceDetails || '').trim(),
-        scheduledDate: newServiceOrder.scheduledDate || '',
+        serviceReport: (newServiceOrder.serviceReport || '').trim(),
+        scheduledDate: targetDate,
         scheduledTime: newServiceOrder.scheduledTime || '',
         totalValue: totalNum,
         technician: (newServiceOrder.technician || currentUser?.name || '').trim(),
@@ -1931,14 +1947,61 @@ Tenha um dia incrível e cheio de alegrias!`);
       setNewServiceOrder(EMPTY_SERVICE_ORDER);
       alert(
         portalAccountCreated
-          ? `Ordem de Serviço ${osNumber} aberta com sucesso!\n\nConta de acesso criada para "${custName}" (${cleanEmail}) — o cliente já pode entrar no portal da loja (${effectiveCompanySlug}.geste.app.br) com o e-mail e senha escolhidos para acompanhar o serviço!`
-          : `Ordem de Serviço ${osNumber} aberta com sucesso! Cliente "${custName}" salvo na base da loja.`
+          ? `Ordem de Serviço ${osNumber} (Senha ${queueTicket}) aberta com sucesso!\n\nConta de acesso criada para "${custName}" (${cleanEmail}) — o cliente já pode entrar no portal da loja (${effectiveCompanySlug}.geste.app.br) com o e-mail e senha escolhidos para acompanhar o serviço!`
+          : `Ordem de Serviço ${osNumber} (Senha ${queueTicket}) aberta com sucesso! Cliente "${custName}" salvo na base da loja.`
       );
     } catch (err) {
       console.error('Erro ao criar Ordem de Serviço:', err);
       alert('Não foi possível abrir a Ordem de Serviço agora: ' + (err?.message || 'verifique sua conexão.'));
     } finally {
       setIsSavingServiceOrder(false);
+    }
+  };
+
+  // Salva Unidades, Tipos de Serviço e Horários Disponíveis na empresa (liberado para Administrador E Vendedor)
+  const saveCompanyServiceSettings = async (patch) => {
+    const activeCnpj = currentUser?.companyCnpj || currentUser?.cnpj || '';
+    const cnpjDigits = activeCnpj.replace(/\D/g, '');
+    const primaryDocId = tenantCompanyRecord?.id || cnpjDigits;
+    if (!primaryDocId) {
+      alert('CNPJ da empresa não encontrado. Atualize seu perfil primeiro.');
+      return;
+    }
+    setIsSavingServiceSettings(true);
+    try {
+      const payload = {
+        ...patch,
+        cnpj: tenantCompanyRecord?.cnpj || activeCnpj,
+        name: tenantCompanyRecord?.name || currentUser?.company || '',
+        updatedAt: new Date().toISOString(),
+      };
+      await setDoc(doc(db, 'companies', primaryDocId), payload, { merge: true });
+      if (cnpjDigits && cnpjDigits !== primaryDocId) {
+        await setDoc(doc(db, 'companies', cnpjDigits), payload, { merge: true }).catch(() => {});
+      }
+    } catch (err) {
+      console.error('Erro ao salvar configurações de serviços:', err);
+      alert('Não foi possível salvar agora: ' + (err?.message || 'tente novamente.'));
+    } finally {
+      setIsSavingServiceSettings(false);
+    }
+  };
+
+  // Salva o detalhamento do que foi feito no material ("Relatório do Serviço")
+  const handleSaveServiceReport = async (e) => {
+    e.preventDefault();
+    if (!serviceReportModal?.os?.id) return;
+    setServiceReportModal(prev => ({ ...prev, saving: true }));
+    try {
+      await updateDoc(doc(db, 'service_orders', serviceReportModal.os.id), {
+        serviceReport: (serviceReportModal.reportText || '').trim(),
+        updatedAt: new Date().toISOString(),
+      });
+      setServiceReportModal(null);
+    } catch (err) {
+      console.error('Erro ao salvar relatório da OS:', err);
+      alert('Não foi possível salvar o relatório do serviço.');
+      setServiceReportModal(prev => (prev ? { ...prev, saving: false } : null));
     }
   };
 
@@ -3994,7 +4057,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     { id: 'compras', title: 'Compras', subtitle: 'Reposição de estoque', Icon: IconShoppingBag },
     { id: 'crm', title: 'Vendas', subtitle: 'Gestão de vendas', Icon: IconBadgeDollar },
     { id: 'pedidos', title: 'Pedidos Solicitados', subtitle: 'Pedidos abertos', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
-    { id: 'servicos', title: 'Ordens de Serviço', subtitle: 'Agendamentos e presencial', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
+    { id: 'servicos', title: 'Serviços', subtitle: 'Agendamentos, unidades e OS', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
     { id: 'sistema', title: 'Sistema', subtitle: 'Configurações gerais', Icon: IconSettings },
   ];
   const activeTabInfo = activeTab === 'hub'
@@ -4208,7 +4271,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   const sidebarGroups = [
     {
       label: 'Operação',
-      items: ['produtos', 'estoque', 'movimentacoes', 'pedidos']
+      items: ['produtos', 'estoque', 'movimentacoes', 'pedidos', 'servicos']
     },
     {
       label: 'Comercial',
@@ -5573,27 +5636,248 @@ Tenha um dia incrível e cheio de alegrias!`);
             return { bg: '#fef3c7', color: '#92400e', border: '#fde68a' };
           };
 
+          const companyUnits = Array.isArray(tenantCompanyRecord?.serviceUnits) ? tenantCompanyRecord.serviceUnits : [];
+          const companyServiceTypes = Array.isArray(tenantCompanyRecord?.serviceTypes) ? tenantCompanyRecord.serviceTypes : [];
+          const companyTimeSlots = Array.isArray(tenantCompanyRecord?.serviceTimeSlots) && tenantCompanyRecord.serviceTimeSlots.length > 0
+            ? tenantCompanyRecord.serviceTimeSlots
+            : DEFAULT_SERVICE_SLOTS;
+
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               <div className="toolbar glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
                 <div>
-                  <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.3rem' }}>Ordens de Serviço &amp; Agendamentos</h2>
+                  <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.3rem' }}>Serviços, Agendamentos &amp; Ordens de Serviço</h2>
                   <p style={{ margin: '0.25rem 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                    Gerencie agendamentos vindos da loja online (pagamento na hora) e abra novas Ordens de Serviço presenciais salvando o cliente na hora.
+                    Gerencie agendamentos da loja online (com senha e horário único), cadastre unidades/tipos de serviço e registre o que foi feito em cada atendimento.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => {
-                    setNewServiceOrder({ ...EMPTY_SERVICE_ORDER, technician: currentUser?.name || '' });
-                    setIsNewServiceOrderModalOpen(true);
-                  }}
-                  style={{ padding: '0.7rem 1.25rem', borderRadius: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
-                >
-                  <IconWrench size={16} /> + Nova OS Presencial
-                </button>
+                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setShowServiceSettingsPanel(prev => !prev)}
+                    style={{ padding: '0.68rem 1.05rem', borderRadius: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                  >
+                    <IconSliders size={15} /> {showServiceSettingsPanel ? 'Fechar Cadastros' : 'Unidades, Serviços & Horários'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => {
+                      setNewServiceOrder({
+                        ...EMPTY_SERVICE_ORDER,
+                        technician: currentUser?.name || '',
+                        unitName: companyUnits[0]?.name || '',
+                      });
+                      setIsNewServiceOrderModalOpen(true);
+                    }}
+                    style={{ padding: '0.7rem 1.25rem', borderRadius: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
+                  >
+                    <IconWrench size={16} /> + Nova OS Presencial
+                  </button>
+                </div>
               </div>
+
+              {/* Painel Configurável (Liberado para Administrador e Vendedor): Unidades, Tipos de Serviço e Horários */}
+              {showServiceSettingsPanel && (
+                <div className="glass-panel" style={{ padding: '1.35rem', borderRadius: '16px', border: '1px solid #fed7aa', background: '#fffaf5', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#0f172a', fontWeight: 800 }}>
+                        Configuração do Portal de Serviços (Unidades, Tipos de Serviço &amp; Horários)
+                      </h3>
+                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                        Disponível para Administradores e Vendedores. Tudo o que for cadastrado aqui aparece automaticamente para o cliente escolher ao agendar na loja.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
+                    {/* 1. Unidades de Atendimento */}
+                    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>1. Unidades da Empresa ({companyUnits.length})</div>
+                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Ex: Matriz Centro, Filial Zona Leste, Oficina 02...</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                        <input
+                          type="text"
+                          placeholder="Nome da unidade (Ex: Unidade Centro)"
+                          value={newUnitDraft.name}
+                          onChange={e => setNewUnitDraft(prev => ({ ...prev, name: e.target.value }))}
+                          style={{ padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="Endereço completo da unidade (opcional)"
+                          value={newUnitDraft.address}
+                          onChange={e => setNewUnitDraft(prev => ({ ...prev, address: e.target.value }))}
+                          style={{ padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={isSavingServiceSettings || !newUnitDraft.name.trim()}
+                          onClick={async () => {
+                            const name = newUnitDraft.name.trim();
+                            if (!name) return;
+                            const nextUnits = [...companyUnits, { id: `u_${Date.now()}`, name, address: newUnitDraft.address.trim() }];
+                            await saveCompanyServiceSettings({ serviceUnits: nextUnits });
+                            setNewUnitDraft({ name: '', address: '' });
+                          }}
+                          style={{ padding: '0.5rem 0.85rem', fontSize: '0.8rem', borderRadius: '8px' }}
+                        >
+                          + Cadastrar Unidade
+                        </button>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.25rem' }}>
+                        {companyUnits.length === 0 ? (
+                          <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>Nenhuma unidade cadastrada ainda.</div>
+                        ) : companyUnits.map((u, idx) => (
+                          <div key={u.id || idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.45rem 0.65rem', fontSize: '0.78rem' }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 700, color: '#0f172a' }}>{u.name}</div>
+                              {u.address && <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{u.address}</div>}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isSavingServiceSettings}
+                              onClick={() => saveCompanyServiceSettings({ serviceUnits: companyUnits.filter((_, i) => i !== idx) })}
+                              style={{ border: 'none', background: 'transparent', color: '#dc2626', fontWeight: 800, cursor: 'pointer', fontSize: '0.78rem' }}
+                            >
+                              Remover
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 2. Tipos de Serviço Ofertados */}
+                    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>2. Tipos de Serviço Ofertados ({companyServiceTypes.length})</div>
+                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>O cliente escolhe na lista &ldquo;Qual serviço você precisa?&rdquo;.</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                        <input
+                          type="text"
+                          placeholder="Nome do serviço (Ex: Instalação, Revisão, Troca de Tela)"
+                          value={newServiceTypeDraft.name}
+                          onChange={e => setNewServiceTypeDraft(prev => ({ ...prev, name: e.target.value }))}
+                          style={{ padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                        />
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="Valor R$ (opcional)"
+                            value={newServiceTypeDraft.price}
+                            onChange={e => setNewServiceTypeDraft(prev => ({ ...prev, price: e.target.value }))}
+                            style={{ padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Duração (Ex: 1h)"
+                            value={newServiceTypeDraft.duration}
+                            onChange={e => setNewServiceTypeDraft(prev => ({ ...prev, duration: e.target.value }))}
+                            style={{ padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={isSavingServiceSettings || !newServiceTypeDraft.name.trim()}
+                          onClick={async () => {
+                            const name = newServiceTypeDraft.name.trim();
+                            if (!name) return;
+                            const nextTypes = [
+                              ...companyServiceTypes,
+                              {
+                                id: `st_${Date.now()}`,
+                                name,
+                                price: Number(newServiceTypeDraft.price || 0),
+                                duration: newServiceTypeDraft.duration.trim(),
+                              },
+                            ];
+                            await saveCompanyServiceSettings({ serviceTypes: nextTypes });
+                            setNewServiceTypeDraft({ name: '', price: '', duration: '' });
+                          }}
+                          style={{ padding: '0.5rem 0.85rem', fontSize: '0.8rem', borderRadius: '8px' }}
+                        >
+                          + Cadastrar Tipo de Serviço
+                        </button>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.25rem' }}>
+                        {companyServiceTypes.length === 0 ? (
+                          <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>Nenhum tipo de serviço cadastrado ainda.</div>
+                        ) : companyServiceTypes.map((st, idx) => (
+                          <div key={st.id || idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.45rem 0.65rem', fontSize: '0.78rem' }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 700, color: '#0f172a' }}>{st.name}</div>
+                              <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                {Number(st.price || 0) > 0 ? `R$ ${Number(st.price).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : 'Sob consulta'}
+                                {st.duration ? ` · ${st.duration}` : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isSavingServiceSettings}
+                              onClick={() => saveCompanyServiceSettings({ serviceTypes: companyServiceTypes.filter((_, i) => i !== idx) })}
+                              style={{ border: 'none', background: 'transparent', color: '#dc2626', fontWeight: 800, cursor: 'pointer', fontSize: '0.78rem' }}
+                            >
+                              Remover
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 3. Horários Disponíveis na Agenda */}
+                    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>3. Horários Disponíveis ({companyTimeSlots.length})</div>
+                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                        Quando um cliente agenda um horário, ele some automaticamente para os próximos clientes naquele dia e unidade.
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.45rem' }}>
+                        <input
+                          type="time"
+                          value={newTimeSlotDraft}
+                          onChange={e => setNewTimeSlotDraft(e.target.value)}
+                          style={{ flex: 1, padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={isSavingServiceSettings || !newTimeSlotDraft}
+                          onClick={async () => {
+                            const slot = newTimeSlotDraft.trim();
+                            if (!slot || companyTimeSlots.includes(slot)) return;
+                            const nextSlots = [...companyTimeSlots, slot].sort();
+                            await saveCompanyServiceSettings({ serviceTimeSlots: nextSlots });
+                            setNewTimeSlotDraft('');
+                          }}
+                          style={{ padding: '0.5rem 0.85rem', fontSize: '0.8rem', borderRadius: '8px' }}
+                        >
+                          + Horário
+                        </button>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.25rem' }}>
+                        {companyTimeSlots.map((slot) => (
+                          <span key={slot} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', borderRadius: '999px', padding: '0.28rem 0.65rem', fontSize: '0.78rem', fontWeight: 700 }}>
+                            {slot}
+                            <button
+                              type="button"
+                              disabled={isSavingServiceSettings}
+                              onClick={() => saveCompanyServiceSettings({ serviceTimeSlots: companyTimeSlots.filter(s => s !== slot) })}
+                              style={{ border: 'none', background: 'transparent', color: '#dc2626', fontWeight: 900, cursor: 'pointer', padding: 0, lineHeight: 1 }}
+                              title="Remover horário"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* KPIs das Ordens de Serviço */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.9rem' }}>
@@ -5621,7 +5905,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               <div className="glass-panel" style={{ padding: '1rem 1.25rem', borderRadius: '14px', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
                 <input
                   type="text"
-                  placeholder="Buscar por nº da OS, cliente, telefone, produto ou serviço..."
+                  placeholder="Buscar por nº da OS, senha, cliente, unidade, produto ou serviço..."
                   value={serviceOrderSearch}
                   onChange={e => setServiceOrderSearch(e.target.value)}
                   style={{ flex: '1 1 240px', padding: '0.6rem 0.9rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.86rem' }}
@@ -5675,13 +5959,13 @@ Tenha um dia incrível e cheio de alegrias!`);
                     Nenhuma Ordem de Serviço encontrada
                   </div>
                   <div style={{ fontSize: '0.84rem', marginBottom: '1rem' }}>
-                    Agendamentos feitos em produtos com serviço na loja virtual aparecem aqui automaticamente, ou clique abaixo para abrir uma OS presencial.
+                    Agendamentos feitos na loja virtual aparecem aqui automaticamente, ou clique abaixo para abrir uma OS presencial.
                   </div>
                   <button
                     type="button"
                     className="btn-primary"
                     onClick={() => {
-                      setNewServiceOrder({ ...EMPTY_SERVICE_ORDER, technician: currentUser?.name || '' });
+                      setNewServiceOrder({ ...EMPTY_SERVICE_ORDER, technician: currentUser?.name || '', unitName: companyUnits[0]?.name || '' });
                       setIsNewServiceOrderModalOpen(true);
                     }}
                   >
@@ -5689,7 +5973,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   </button>
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: '1rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '1rem' }}>
                   {filteredOs.map(os => {
                     const stStyle = getStatusStyle(os.status || 'Agendada');
                     const phoneDigits = String(os.customerPhone || '').replace(/\D/g, '');
@@ -5700,8 +5984,13 @@ Tenha um dia incrível e cheio de alegrias!`);
                     return (
                       <div key={os.id} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '0.75rem', borderTop: `4px solid ${stStyle.color}` }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>{os.osNumber || `OS-${String(os.id).slice(-6)}`}</span>
+                            {os.queueTicket && (
+                              <span style={{ fontSize: '0.72rem', fontWeight: 900, padding: '0.16rem 0.52rem', borderRadius: '999px', background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' }}>
+                                Senha {os.queueTicket}
+                              </span>
+                            )}
                             <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '0.16rem 0.5rem', borderRadius: '999px', background: os.origin === 'Loja Online' ? '#eff6ff' : '#f3e8ff', color: os.origin === 'Loja Online' ? '#1d4ed8' : '#7e22ce' }}>
                               {os.origin || 'Presencial'}
                             </span>
@@ -5717,18 +6006,34 @@ Tenha um dia incrível e cheio de alegrias!`);
                             {os.customerPhone && <span>Tel: <strong>{os.customerPhone}</strong></span>}
                             {os.customerEmail && <span>· {os.customerEmail}</span>}
                           </div>
+                          {os.unitName && (
+                            <div style={{ fontSize: '0.78rem', color: '#0f172a', marginTop: '0.25rem' }}>
+                              Unidade: <strong>{os.unitName}</strong>
+                            </div>
+                          )}
                           {os.customerAddress && (
-                            <div style={{ fontSize: '0.77rem', color: '#64748b', marginTop: '0.25rem' }}>Endereço: {os.customerAddress}</div>
+                            <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '0.2rem' }}>Endereço: {os.customerAddress}</div>
                           )}
                         </div>
 
                         <div style={{ fontSize: '0.84rem', color: '#334155', lineHeight: 1.5 }}>
                           <div><strong>Serviço:</strong> {os.serviceName || 'Serviço Técnico'}</div>
-                          {os.productName && <div><strong>Produto/Item:</strong> {os.productName}</div>}
+                          {os.productName && <div><strong>Material / Produto:</strong> {os.productName}</div>}
                           <div><strong>Agendamento:</strong> <span style={{ color: '#c2410c', fontWeight: 700 }}>{schedLabel}</span></div>
                           {os.serviceDetails && (
-                            <div style={{ marginTop: '0.3rem', fontSize: '0.78rem', color: '#475569', background: '#fff7ed', padding: '0.45rem 0.65rem', borderRadius: '8px', border: '1px solid #fed7aa' }}>
-                              {os.serviceDetails}
+                            <div style={{ marginTop: '0.35rem', fontSize: '0.78rem', color: '#475569', background: '#fff7ed', padding: '0.45rem 0.65rem', borderRadius: '8px', border: '1px solid #fed7aa' }}>
+                              <strong>Observação:</strong> {os.serviceDetails}
+                            </div>
+                          )}
+                          {os.serviceReport && (
+                            <div style={{ marginTop: '0.35rem', fontSize: '0.78rem', color: '#166534', background: '#f0fdf4', padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
+                              <strong>O que foi feito:</strong> {os.serviceReport}
+                            </div>
+                          )}
+                          {Number(os.rating || 0) > 0 && (
+                            <div style={{ marginTop: '0.35rem', fontSize: '0.78rem', color: '#92400e', background: '#fefce8', padding: '0.45rem 0.65rem', borderRadius: '8px', border: '1px solid #fde68a' }}>
+                              <strong>Avaliação do cliente:</strong> {'★'.repeat(Number(os.rating))}{'☆'.repeat(5 - Number(os.rating))} ({os.rating}/5)
+                              {os.ratingComment ? ` — "${os.ratingComment}"` : ''}
                             </div>
                           )}
                         </div>
@@ -5766,6 +6071,13 @@ Tenha um dia incrível e cheio de alegrias!`);
                           )}
                           <button
                             type="button"
+                            onClick={() => setServiceReportModal({ os, reportText: os.serviceReport || '', saving: false })}
+                            style={{ padding: '0.48rem 0.7rem', borderRadius: '8px', border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            {os.serviceReport ? 'Editar Relatório' : 'O que foi feito'}
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => exportServiceOrderPdf(os, currentUser?.company || 'GESTE', currentUser?.companyCnpj || '')}
                             style={{ padding: '0.48rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
                           >
@@ -5775,7 +6087,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                             <button
                               type="button"
                               onClick={() => {
-                                const msg = encodeURIComponent(`Olá ${os.customerName}! Confirmando sua Ordem de Serviço ${os.osNumber} (${os.serviceName}) na ${currentUser?.company || 'nossa loja'} para ${schedLabel}.`);
+                                const msg = encodeURIComponent(`Olá ${os.customerName}! Confirmando seu serviço ${os.osNumber}${os.queueTicket ? ` (Senha ${os.queueTicket})` : ''} - ${os.serviceName} na ${currentUser?.company || 'nossa loja'} para ${schedLabel}.`);
                                 window.open(`https://wa.me/55${phoneDigits}?text=${msg}`, '_blank');
                               }}
                               style={{ padding: '0.48rem 0.7rem', borderRadius: '8px', border: '1px solid #86efac', background: '#f0fdf4', color: '#15803d', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
@@ -7542,65 +7854,6 @@ Tenha um dia incrível e cheio de alegrias!`);
             })()}
 
           <div className="glass-panel" style={{ padding: '1.35rem', borderRadius: '1rem', minHeight: '560px' }}>
-            <div style={{ marginBottom: '1.15rem', textAlign: 'center' }}>
-              <h3 style={{ margin: '0 0 0.3rem 0', color: '#0f172a', fontSize: '1.08rem', fontWeight: 800 }}>
-                Consulta de Clientes & Pedidos
-              </h3>
-              <p style={{ margin: '0 0 0.9rem 0', fontSize: '0.8rem', color: '#64748b' }}>
-                Consulte todos os clientes cadastrados na loja (com ou sem compras) e o histórico completo de pedidos.
-              </p>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.55rem',
-                  width: '100%',
-                  maxWidth: '500px',
-                  margin: '0 auto',
-                  height: '42px',
-                  padding: '0 0.9rem',
-                  borderRadius: '12px',
-                  border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
-                  boxSizing: 'border-box',
-                }}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#64748b"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  style={{ width: '16px', height: '16px', minWidth: '16px', maxWidth: '16px', flexShrink: 0 }}
-                >
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-                <input 
-                  type="text" 
-                  placeholder="Buscar cliente (nome, e-mail, CPF) ou pedido..." 
-                  value={sistemaSearch}
-                  onChange={e => setSistemaSearch(e.target.value)}
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    height: '100%',
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#0f172a',
-                    outline: 'none',
-                    fontSize: '0.88rem',
-                    padding: 0,
-                    margin: 0,
-                    boxShadow: 'none',
-                  }}
-                />
-              </div>
-            </div>
-
             {(() => {
               const s = sistemaSearch.trim().toLowerCase();
               const myCnpjDigits = String(currentUser?.companyCnpj || currentUser?.cnpj || '').replace(/\D/g, '');
@@ -7610,7 +7863,25 @@ Tenha um dia incrível e cheio de alegrias!`);
                 return d === myCnpjDigits;
               };
 
-              // 1. Clientes EXCLUSIVOS desta empresa (isolamento multi-tenant rigoroso — sem vazar planilha de outras lojas)
+              const extractMonthKey = (rawDate) => {
+                if (!rawDate) return '';
+                const str = String(rawDate).trim();
+                if (/^\d{4}-\d{2}/.test(str)) return str.slice(0, 7);
+                const parsed = new Date(str);
+                if (Number.isNaN(parsed.getTime())) return '';
+                return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}`;
+              };
+              const formatMonthLabel = (ym) => {
+                const [yr, mo] = ym.split('-');
+                const names = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+                return `${names[Number(mo) - 1] || mo}/${yr}`;
+              };
+              const matchesMonth = (rawDate) => {
+                if (sistemaMonthFilter === 'ALL') return true;
+                return extractMonthKey(rawDate) === sistemaMonthFilter;
+              };
+
+              // 1. Clientes EXCLUSIVOS desta empresa
               const customerMap = new Map();
               customers
                 .filter(c => !c.cnpj || belongsToMyCompany(c.cnpj))
@@ -7629,6 +7900,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                     email: emailKey || prev.email || '',
                     _recordType: 'cliente',
                     _origin: 'firebase',
+                    _dateRef: c.lastLoginAt || c.updatedAt || c.createdAt || '',
                   });
                 });
 
@@ -7641,15 +7913,41 @@ Tenha um dia incrível e cheio de alegrias!`);
                   )
                 ).length;
                 return { ...c, _ordersCount: customerOrdersCount };
-              }).sort((a, b) => new Date(b.lastLoginAt || b.updatedAt || b.createdAt || 0).getTime() - new Date(a.lastLoginAt || a.updatedAt || a.createdAt || 0).getTime());
+              }).sort((a, b) => new Date(b._dateRef || 0).getTime() - new Date(a._dateRef || 0).getTime());
 
-              // 2. Pedidos / Vendas EXCLUSIVOS desta empresa (Firestore deals isolado por CNPJ)
+              // 2. Vendas / Pedidos EXCLUSIVOS desta empresa (Kanban de Vendas + Loja)
               const allDealRecords = deals
                 .filter(d => belongsToMyCompany(d.companyCnpj))
-                .map(d => ({ ...d, _recordType: 'pedido', _origin: 'firebase' }))
-                .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+                .map(d => ({ ...d, _recordType: 'pedido', _origin: 'firebase', _dateRef: d.date || d.createdAt || '' }))
+                .sort((a, b) => new Date(b._dateRef || 0).getTime() - new Date(a._dateRef || 0).getTime());
+
+              // 3. Compras EXCLUSIVAS desta empresa (Kanban de Compras / Reposição)
+              const allPurchaseRecords = (orders || [])
+                .filter(o => !o.companyCnpj || belongsToMyCompany(o.companyCnpj))
+                .map(o => ({ ...o, _recordType: 'compra', _origin: 'firebase', _dateRef: o.issueDate || o.date || '' }))
+                .sort((a, b) => new Date(b._dateRef || 0).getTime() - new Date(a._dateRef || 0).getTime());
+
+              // 4. Ordens de Serviço EXCLUSIVAS desta empresa
+              const allServiceRecords = (serviceOrders || [])
+                .filter(os => !os.companyCnpj || belongsToMyCompany(os.companyCnpj))
+                .map(os => ({ ...os, _recordType: 'servico', _origin: 'firebase', _dateRef: os.scheduledDate || os.createdAt || '' }))
+                .sort((a, b) => new Date(b.createdAt || b.scheduledDate || 0).getTime() - new Date(a.createdAt || a.scheduledDate || 0).getTime());
+
+              // Gera lista de meses disponíveis (últimos 12 meses + meses com registros)
+              const monthSet = new Set();
+              const nowRef = new Date();
+              for (let i = 0; i < 12; i++) {
+                const d = new Date(nowRef.getFullYear(), nowRef.getMonth() - i, 1);
+                monthSet.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+              }
+              [...allCustomersRecords, ...allDealRecords, ...allPurchaseRecords, ...allServiceRecords].forEach(r => {
+                const mk = extractMonthKey(r._dateRef);
+                if (mk) monthSet.add(mk);
+              });
+              const availableMonths = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
 
               const matchCustomer = (c) => {
+                if (!matchesMonth(c._dateRef)) return false;
                 if (!s) return true;
                 return (
                   (c.name && c.name.toLowerCase().includes(s)) ||
@@ -7661,6 +7959,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               };
 
               const matchDeal = (d) => {
+                if (!matchesMonth(d._dateRef)) return false;
                 if (!s) return true;
                 return (
                   (d.client && d.client.toLowerCase().includes(s)) ||
@@ -7669,29 +7968,219 @@ Tenha um dia incrível e cheio de alegrias!`);
                   (d.cpf && String(d.cpf).toLowerCase().includes(s)) ||
                   (d.customerCpf && String(d.customerCpf).toLowerCase().includes(s)) ||
                   (d.id && d.id.toLowerCase().includes(s)) ||
+                  (d.status && d.status.toLowerCase().includes(s)) ||
                   (d.products && typeof d.products === 'string' && d.products.toLowerCase().includes(s)) ||
                   (Array.isArray(d.products) && d.products.some(p => (p.name || '').toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s)))
                 );
               };
 
+              const matchPurchase = (o) => {
+                if (!matchesMonth(o._dateRef)) return false;
+                if (!s) return true;
+                return (
+                  (o.supplier && o.supplier.toLowerCase().includes(s)) ||
+                  (o.document && String(o.document).toLowerCase().includes(s)) ||
+                  (o.status && o.status.toLowerCase().includes(s)) ||
+                  (o.cnpj && String(o.cnpj).toLowerCase().includes(s)) ||
+                  (Array.isArray(o.products) && o.products.some(p => (p.name || '').toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s)))
+                );
+              };
+
+              const matchService = (os) => {
+                if (!matchesMonth(os._dateRef)) return false;
+                if (!s) return true;
+                return (
+                  (os.customerName && os.customerName.toLowerCase().includes(s)) ||
+                  (os.osNumber && os.osNumber.toLowerCase().includes(s)) ||
+                  (os.queueTicket && os.queueTicket.toLowerCase().includes(s)) ||
+                  (os.serviceName && os.serviceName.toLowerCase().includes(s)) ||
+                  (os.productName && os.productName.toLowerCase().includes(s)) ||
+                  (os.unitName && os.unitName.toLowerCase().includes(s)) ||
+                  (os.serviceReport && os.serviceReport.toLowerCase().includes(s)) ||
+                  (os.status && os.status.toLowerCase().includes(s))
+                );
+              };
+
               const filteredCustomers = allCustomersRecords.filter(matchCustomer);
               const filteredDeals = allDealRecords.filter(matchDeal);
+              const filteredPurchases = allPurchaseRecords.filter(matchPurchase);
+              const filteredServices = allServiceRecords.filter(matchService);
+
+              const sumVendasPeriodo = filteredDeals
+                .filter(d => d.status !== 'Perdido' && d.status !== 'Cancelado')
+                .reduce((acc, d) => acc + Number(d.value || d.total || 0), 0);
+              const sumComprasPeriodo = filteredPurchases.reduce((acc, o) => acc + Number(o.totalValue || o.total || 0), 0);
+              const sumServicosPeriodo = filteredServices
+                .filter(os => os.status !== 'Cancelada')
+                .reduce((acc, os) => acc + Number(os.totalValue || 0), 0);
 
               const displayRecords =
                 sistemaFilter === 'clientes'
                   ? filteredCustomers
                   : sistemaFilter === 'pedidos'
                     ? filteredDeals
-                    : [...filteredCustomers, ...filteredDeals];
+                    : sistemaFilter === 'compras'
+                      ? filteredPurchases
+                      : sistemaFilter === 'servicos'
+                        ? filteredServices
+                        : [...filteredCustomers, ...filteredDeals, ...filteredPurchases, ...filteredServices];
+
+              const handleExportLibraryExcel = () => {
+                const periodTag = sistemaMonthFilter === 'ALL' ? 'completo' : sistemaMonthFilter;
+                exportMultipleSheetsToExcel({
+                  'Vendas e Pedidos': filteredDeals.map(d => ({
+                    Data: d._dateRef ? new Date(d._dateRef).toLocaleDateString('pt-BR') : '',
+                    Protocolo: `#${String(d.id || '').slice(-6)}`,
+                    Cliente: d.client || '',
+                    Status: d.status || '',
+                    Entrega: d.shippingStatus || 'Aguardando',
+                    Valor_RS: Number(d.value || d.total || 0),
+                    Itens: Array.isArray(d.products) ? d.products.map(p => `${p.quantity}x ${p.name}`).join(' | ') : String(d.products || ''),
+                  })),
+                  'Compras Fornecedores': filteredPurchases.map(o => ({
+                    Data: o._dateRef ? new Date(o._dateRef).toLocaleDateString('pt-BR') : '',
+                    Fornecedor: o.supplier || '',
+                    Documento_NF: o.document || '',
+                    Status_Kanban: o.status || '',
+                    Valor_Total_RS: Number(o.totalValue || 0),
+                    Produtos: Array.isArray(o.products) ? o.products.map(p => `${p.quantity}x ${p.name}`).join(' | ') : '',
+                  })),
+                  'Ordens de Servico': filteredServices.map(os => ({
+                    OS: os.osNumber || '',
+                    Senha: os.queueTicket || '',
+                    Data: os.scheduledDate || '',
+                    Horario: os.scheduledTime || '',
+                    Unidade: os.unitName || '',
+                    Cliente: os.customerName || '',
+                    Servico: os.serviceName || '',
+                    Material: os.productName || '',
+                    O_que_foi_feito: os.serviceReport || '',
+                    Status: os.status || '',
+                    Avaliacao: os.rating ? `${os.rating}/5` : '',
+                    Valor_RS: Number(os.totalValue || 0),
+                  })),
+                  'Clientes': filteredCustomers.map(c => ({
+                    Nome: c.name || '',
+                    Email: c.email || '',
+                    WhatsApp: c.phoneMasked || c.phone || '',
+                    CPF: maskCpfDisplay(c.cpfMasked || c.cpf),
+                    Compras: c._ordersCount || 0,
+                  })),
+                }, `biblioteca_geste_${periodTag}`);
+              };
 
               return (
                 <>
-                  {/* Abas de filtro da consulta */}
+                  <div style={{ marginBottom: '1.15rem', textAlign: 'center' }}>
+                    <h3 style={{ margin: '0 0 0.3rem 0', color: '#0f172a', fontSize: '1.08rem', fontWeight: 800 }}>
+                      Biblioteca de Registros: Clientes, Vendas, Compras &amp; Serviços
+                    </h3>
+                    <p style={{ margin: '0 0 0.9rem 0', fontSize: '0.8rem', color: '#64748b' }}>
+                      Histórico completo e filtrado por mês de tudo o que aconteceu na sua empresa — clientes, vendas, compras (Kanban) e serviços finalizados.
+                    </p>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', justifyContent: 'center', alignItems: 'center', maxWidth: '820px', margin: '0 auto' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.55rem',
+                          flex: '1 1 280px',
+                          height: '42px',
+                          padding: '0 0.9rem',
+                          borderRadius: '12px',
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '16px', height: '16px', flexShrink: 0 }}>
+                          <circle cx="11" cy="11" r="8" />
+                          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                        <input
+                          type="text"
+                          placeholder="Buscar cliente, fornecedor, nº OS, produto ou serviço..."
+                          value={sistemaSearch}
+                          onChange={e => setSistemaSearch(e.target.value)}
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            height: '100%',
+                            border: 'none',
+                            background: 'transparent',
+                            color: '#0f172a',
+                            outline: 'none',
+                            fontSize: '0.86rem',
+                            padding: 0,
+                            margin: 0,
+                            boxShadow: 'none',
+                          }}
+                        />
+                      </div>
+
+                      <select
+                        value={sistemaMonthFilter}
+                        onChange={e => setSistemaMonthFilter(e.target.value)}
+                        style={{
+                          height: '42px',
+                          padding: '0 0.85rem',
+                          borderRadius: '12px',
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#0f172a',
+                          fontWeight: 700,
+                          fontSize: '0.83rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <option value="ALL">Todos os meses</option>
+                        {availableMonths.map(ym => (
+                          <option key={ym} value={ym}>{formatMonthLabel(ym)}</option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={handleExportLibraryExcel}
+                        className="btn-secondary"
+                        style={{ height: '42px', padding: '0 0.95rem', borderRadius: '12px', fontSize: '0.8rem', fontWeight: 700 }}
+                      >
+                        Exportar Excel (.xlsx)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Resumo Financeiro do Período Selecionado */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '0.75rem', marginBottom: '1.15rem' }}>
+                    <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.75rem 0.95rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#9a3412' }}>Vendas ({filteredDeals.length})</div>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#c2410c', marginTop: '0.15rem' }}>
+                        R$ {sumVendasPeriodo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                    <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '12px', padding: '0.75rem 0.95rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#5b21b6' }}>Compras ({filteredPurchases.length})</div>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#6d28d9', marginTop: '0.15rem' }}>
+                        R$ {sumComprasPeriodo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.75rem 0.95rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#166534' }}>Serviços / OS ({filteredServices.length})</div>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#15803d', marginTop: '0.15rem' }}>
+                        R$ {sumServicosPeriodo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Abas de filtro da biblioteca */}
                   <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
                     {[
-                      { id: 'todos', label: 'Todos', count: filteredCustomers.length + filteredDeals.length },
-                      { id: 'clientes', label: 'Clientes Cadastrados', count: filteredCustomers.length },
-                      { id: 'pedidos', label: 'Pedidos & Vendas', count: filteredDeals.length },
+                      { id: 'todos', label: 'Todos', count: filteredCustomers.length + filteredDeals.length + filteredPurchases.length + filteredServices.length },
+                      { id: 'clientes', label: 'Clientes', count: filteredCustomers.length },
+                      { id: 'pedidos', label: 'Vendas & Pedidos', count: filteredDeals.length },
+                      { id: 'compras', label: 'Compras', count: filteredPurchases.length },
+                      { id: 'servicos', label: 'Serviços', count: filteredServices.length },
                     ].map((tab) => {
                       const active = sistemaFilter === tab.id;
                       return (
@@ -7727,7 +8216,9 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '3.5rem 1rem', color: '#64748b' }}>
                         <h4 style={{ margin: '0 0 0.4rem 0', color: '#334155' }}>Nenhum registro encontrado</h4>
                         <p style={{ margin: 0, fontSize: '0.85rem' }}>
-                          {s ? `Sem resultados para "${sistemaSearch}".` : 'Assim que clientes se cadastrarem na loja ou fizerem pedidos, eles aparecerão aqui automaticamente.'}
+                          {s || sistemaMonthFilter !== 'ALL'
+                            ? 'Nenhum registro encontrado para o filtro/mês selecionado.'
+                            : 'Assim que clientes, vendas, compras ou serviços forem registrados nesta empresa, eles aparecerão aqui automaticamente.'}
                         </p>
                       </div>
                     ) : (
@@ -7806,6 +8297,103 @@ Tenha um dia incrível e cheio de alegrias!`);
                           );
                         }
 
+                        if (rec._recordType === 'compra') {
+                          return (
+                            <div key={`comp-${rec.id || idx}`} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', borderLeft: '4px solid #7c3aed' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                                <div>
+                                  <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>{rec.supplier || 'Fornecedor não informado'}</div>
+                                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                                    {rec._dateRef ? new Date(rec._dateRef).toLocaleDateString('pt-BR') : 'Compra'}
+                                    {rec.document ? ` · NF ${rec.document}` : ''}
+                                  </div>
+                                </div>
+                                <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#f5f3ff', color: '#6d28d9', padding: '3px 8px', borderRadius: '999px' }}>
+                                  Compra
+                                </span>
+                              </div>
+                              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem', borderRadius: '10px', flex: 1, fontSize: '0.83rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span style={{ color: '#64748b' }}>Etapa (Kanban):</span>
+                                  <span style={{ fontWeight: 700, color: rec.status === 'Recebido' ? '#15803d' : '#6d28d9' }}>{rec.status || 'Requisição'}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span style={{ color: '#64748b' }}>Itens:</span>
+                                  <span style={{ fontWeight: 700 }}>{Array.isArray(rec.products) ? `${rec.products.length} item(ns)` : '—'}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span style={{ color: '#64748b' }}>Valor Total:</span>
+                                  <span style={{ fontWeight: 800, color: '#0f172a' }}>R$ {Number(rec.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                style={{ padding: '0.48rem', fontSize: '0.78rem' }}
+                                onClick={() => setActiveTab('compras')}
+                              >
+                                Abrir no Kanban de Compras
+                              </button>
+                            </div>
+                          );
+                        }
+
+                        if (rec._recordType === 'servico') {
+                          return (
+                            <div key={`srv-${rec.id || idx}`} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', borderLeft: '4px solid #16a34a' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                                <div>
+                                  <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>{rec.customerName || 'Cliente'}</div>
+                                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                                    {rec.osNumber || 'OS'}{rec.queueTicket ? ` · Senha ${rec.queueTicket}` : ''}
+                                    {rec.scheduledDate ? ` · ${rec.scheduledDate.split('-').reverse().join('/')}` : ''}
+                                  </div>
+                                </div>
+                                <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#dcfce7', color: '#166534', padding: '3px 8px', borderRadius: '999px' }}>
+                                  {rec.status || 'Agendada'}
+                                </span>
+                              </div>
+                              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem', borderRadius: '10px', flex: 1, fontSize: '0.83rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                <div><strong>Serviço:</strong> {rec.serviceName}</div>
+                                {rec.unitName && <div><strong>Unidade:</strong> {rec.unitName}</div>}
+                                {rec.productName && <div><strong>Material:</strong> {rec.productName}</div>}
+                                {rec.serviceReport && (
+                                  <div style={{ fontSize: '0.77rem', color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '7px', padding: '0.38rem 0.55rem' }}>
+                                    <strong>Feito:</strong> {rec.serviceReport}
+                                  </div>
+                                )}
+                                {Number(rec.rating || 0) > 0 && (
+                                  <div style={{ fontSize: '0.77rem', color: '#92400e' }}>
+                                    <strong>Avaliação:</strong> {'★'.repeat(Number(rec.rating))} ({rec.rating}/5)
+                                  </div>
+                                )}
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.15rem' }}>
+                                  <span style={{ color: '#64748b' }}>Valor:</span>
+                                  <strong>R$ {Number(rec.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                                </div>
+                              </div>
+                              <div style={{ display: 'flex', gap: '0.45rem' }}>
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{ flex: 1, padding: '0.48rem', fontSize: '0.78rem' }}
+                                  onClick={() => exportServiceOrderPdf(rec, currentUser?.company || 'GESTE', currentUser?.companyCnpj || '')}
+                                >
+                                  PDF OS
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-primary"
+                                  style={{ flex: 1, padding: '0.48rem', fontSize: '0.78rem' }}
+                                  onClick={() => setActiveTab('servicos')}
+                                >
+                                  Ver em Serviços
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        }
+
                         // Card de Pedido / Venda
                         const deal = rec;
                         return (
@@ -7815,8 +8403,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                                 <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>{deal.client || 'Cliente não informado'}</div>
                                 <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{deal.date ? new Date(deal.date).toLocaleDateString('pt-BR') : ''}</div>
                               </div>
-                              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: deal._origin === 'planilha' ? '#dcfce7' : '#fff7ed', color: deal._origin === 'planilha' ? '#166534' : '#c2410c', padding: '3px 8px', borderRadius: '999px' }}>
-                                {deal._origin === 'planilha' ? 'Planilha' : 'Pedido #' + String(deal.id || '').slice(-6)}
+                              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#fff7ed', color: '#c2410c', padding: '3px 8px', borderRadius: '999px' }}>
+                                Pedido #{String(deal.id || '').slice(-6)}
                               </span>
                             </div>
                             
@@ -7845,7 +8433,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                                   window.open(`https://wa.me/55${cleanNum}`, '_blank');
                                 } else alert('Telefone não informado');
                               }}>WhatsApp</button>
-                              <button className="btn-primary" style={{ flex: 1, padding: '0.48rem', fontSize: '0.78rem' }} onClick={() => { setSystemDetailsModal(deal); if (deal._origin !== 'planilha') updateDoc(doc(db, 'deals', deal.id), { chatViewedByAdmin: true }).catch(console.error); }}>
+                              <button className="btn-primary" style={{ flex: 1, padding: '0.48rem', fontSize: '0.78rem' }} onClick={() => { setSystemDetailsModal(deal); updateDoc(doc(db, 'deals', deal.id), { chatViewedByAdmin: true }).catch(console.error); }}>
                                 Detalhes
                               </button>
                             </div>
@@ -8712,10 +9300,33 @@ Tenha um dia incrível e cheio de alegrias!`);
                     />
                   </div>
                   <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.78rem' }}>Endereço / Local do Atendimento (opcional)</label>
+                    <label style={{ fontSize: '0.78rem' }}>Unidade de Atendimento</label>
+                    {Array.isArray(tenantCompanyRecord?.serviceUnits) && tenantCompanyRecord.serviceUnits.length > 0 ? (
+                      <select
+                        value={newServiceOrder.unitName || ''}
+                        onChange={e => setNewServiceOrder(prev => ({ ...prev, unitName: e.target.value }))}
+                        style={{ background: '#ffffff', width: '100%', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                      >
+                        <option value="">Selecione a unidade...</option>
+                        {tenantCompanyRecord.serviceUnits.map((u, idx) => (
+                          <option key={u.id || idx} value={u.name}>{u.name}{u.address ? ` — ${u.address}` : ''}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        placeholder="Ex: Matriz Centro (cadastre suas unidades em Serviços → Unidades)"
+                        value={newServiceOrder.unitName || ''}
+                        onChange={e => setNewServiceOrder(prev => ({ ...prev, unitName: e.target.value }))}
+                        style={{ background: '#ffffff' }}
+                      />
+                    )}
+                  </div>
+                  <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Endereço / Local Complementar (opcional)</label>
                     <input
                       type="text"
-                      placeholder="Rua, número, bairro, cidade"
+                      placeholder="Rua, número, bairro (se for atendimento externo)"
                       value={newServiceOrder.customerAddress}
                       onChange={e => setNewServiceOrder(prev => ({ ...prev, customerAddress: e.target.value }))}
                       style={{ background: '#ffffff' }}
@@ -8771,7 +9382,30 @@ Tenha um dia incrível e cheio de alegrias!`);
                     />
                   </div>
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.78rem' }}>Serviço Ofertado *</label>
+                    <label style={{ fontSize: '0.78rem' }}>Tipo de Serviço Ofertado *</label>
+                    {Array.isArray(tenantCompanyRecord?.serviceTypes) && tenantCompanyRecord.serviceTypes.length > 0 && (
+                      <select
+                        value=""
+                        onChange={e => {
+                          const picked = tenantCompanyRecord.serviceTypes.find(st => st.name === e.target.value);
+                          if (picked) {
+                            setNewServiceOrder(prev => ({
+                              ...prev,
+                              serviceName: picked.name,
+                              totalValue: picked.price > 0 ? String(picked.price) : prev.totalValue,
+                            }));
+                          }
+                        }}
+                        style={{ background: '#ffffff', width: '100%', padding: '0.45rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '0.4rem', fontSize: '0.78rem' }}
+                      >
+                        <option value="">Escolher tipo cadastrado...</option>
+                        {tenantCompanyRecord.serviceTypes.map((st, idx) => (
+                          <option key={st.id || idx} value={st.name}>
+                            {st.name}{Number(st.price || 0) > 0 ? ` — R$ ${Number(st.price).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <input
                       type="text"
                       required
@@ -8845,13 +9479,23 @@ Tenha um dia incrível e cheio de alegrias!`);
                     </select>
                   </div>
                   <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.78rem' }}>Detalhamento / Observações do Serviço</label>
+                    <label style={{ fontSize: '0.78rem' }}>Observação do Cliente (opcional)</label>
                     <textarea
                       rows={2}
-                      placeholder="Descreva detalhes técnicos, peças incluídas, defeito relatado ou observações..."
+                      placeholder="Observações informadas pelo cliente sobre o atendimento..."
                       value={newServiceOrder.serviceDetails}
                       onChange={e => setNewServiceOrder(prev => ({ ...prev, serviceDetails: e.target.value }))}
                       style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.84rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>O que foi feito no material (Relatório do Serviço — fica visível para o cliente e no Sistema)</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Ex: Trocada peça X, feito teste de funcionamento, calibragem e entrega ao cliente..."
+                      value={newServiceOrder.serviceReport || ''}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, serviceReport: e.target.value }))}
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #86efac', background: '#f0fdf4', fontSize: '0.84rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
                     />
                   </div>
                   {newServiceOrder.selectedProductId && (
@@ -8872,6 +9516,37 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <button type="button" className="btn-secondary" onClick={() => setIsNewServiceOrderModalOpen(false)}>Cancelar</button>
                 <button type="submit" className="btn-primary" disabled={isSavingServiceOrder}>
                   {isSavingServiceOrder ? 'Abrindo OS...' : 'Abrir Ordem de Serviço'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Registrar O Que Foi Feito no Material (Relatório Técnico da OS) */}
+      {serviceReportModal && (
+        <div className="modal-overlay" style={{ zIndex: 1100 }}>
+          <div className="modal-content glass-panel" style={{ maxWidth: '520px' }}>
+            <div className="modal-header">
+              <h2>O que foi feito — {serviceReportModal.os.osNumber || 'OS'}</h2>
+              <button className="close-btn" onClick={() => setServiceReportModal(null)}>×</button>
+            </div>
+            <p style={{ margin: '0 0 0.85rem 0', fontSize: '0.82rem', color: '#64748b' }}>
+              Descreva tudo o que foi executado no material/produto de <strong>{serviceReportModal.os.customerName}</strong> ({serviceReportModal.os.serviceName}). Esse registro fica salvo na Biblioteca do Sistema e aparece para o cliente no portal da loja.
+            </p>
+            <form onSubmit={handleSaveServiceReport} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              <textarea
+                rows={4}
+                required
+                placeholder="Ex: Feita inspeção completa, substituído componente X, limpeza interna e teste final aprovado..."
+                value={serviceReportModal.reportText}
+                onChange={e => setServiceReportModal(prev => ({ ...prev, reportText: e.target.value }))}
+                style={{ width: '100%', padding: '0.7rem 0.85rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.88rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
+              />
+              <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+                <button type="button" className="btn-secondary" onClick={() => setServiceReportModal(null)}>Cancelar</button>
+                <button type="submit" className="btn-primary" disabled={serviceReportModal.saving}>
+                  {serviceReportModal.saving ? 'Salvando...' : 'Salvar Relatório'}
                 </button>
               </div>
             </form>

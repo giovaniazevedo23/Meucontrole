@@ -207,7 +207,12 @@ service cloud.firestore {
         (isStaff() && resource.data.companyCnpj == staffCompanyCnpj())
       );
       allow create: if isSignedIn();
-      allow update: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();
+      allow update: if (isStaff() && resource.data.companyCnpj == staffCompanyCnpj()) || (
+        isSignedIn() && (
+          resource.data.customerUid == request.auth.uid ||
+          (resource.data.customerEmail != null && resource.data.customerEmail.lower() == userEmail())
+        ) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'ratingComment', 'ratedAt', 'updatedAt'])
+      );
       allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
     }
 
