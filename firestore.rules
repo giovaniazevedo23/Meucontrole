@@ -207,6 +207,20 @@ service cloud.firestore {
       allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
     }
 
+    // 15. Cofre de Dados Pessoais em Camadas (Envelope AES-256-GCM + HKDF dividido em 2 coleções)
+    // Bloqueio total para navegadores/APKs — leitura e escrita EXCLUSIVAS do servidor via Firebase Admin SDK
+    match /customer_pii_vault/{uid} {
+      allow read, write: if false;
+    }
+
+    match /customer_key_shards/{uid} {
+      allow read, write: if false;
+    }
+
+    match /security_audit_logs/{logId} {
+      allow read, write: if false;
+    }
+
     // Bloqueia qualquer outra coleção não listada explicitamente
     match /{document=**} {
       allow read, write: if false;

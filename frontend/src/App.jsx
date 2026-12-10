@@ -552,6 +552,7 @@ function App() {
   const [sistemaSearch, setSistemaSearch] = useState('');
   const [sistemaFilter, setSistemaFilter] = useState('todos'); // 'todos' | 'clientes' | 'pedidos'
   const [systemDetailsModal, setSystemDetailsModal] = useState(null);
+  const [revealedPiiState, setRevealedPiiState] = useState({ uid: '', loading: false, data: null, error: '' });
   const [emailChangeModal, setEmailChangeModal] = useState(null); // { customer, newEmail, sendResetLink, loading, error, success }
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isChartModalOpen, setIsChartModalOpen] = useState(false);
@@ -1137,6 +1138,33 @@ Tenha um dia incrível e cheio de alegrias!`);
       unsubPageViews();
     };
   }, [currentUser]);
+
+  // Revelação sob demanda (auditada) de dados sensíveis do cofre em camadas (AES-256 + HKDF)
+  const handleRevealCustomerPii = async (targetUid) => {
+    if (!isManager || !targetUid) return;
+    setRevealedPiiState({ uid: targetUid, loading: true, data: null, error: '' });
+    try {
+      const fbUser = auth.currentUser;
+      if (!fbUser) throw new Error('Sessão expirada. Entre novamente no GESTE Gestão.');
+      const idToken = await fbUser.getIdToken(true);
+      const res = await fetch('https://geste.app.br/api/admin/reveal-customer-pii', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ customerUid: targetUid })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        setRevealedPiiState({ uid: targetUid, loading: false, data: null, error: json.error || 'Não foi possível revelar os dados do cofre.' });
+        return;
+      }
+      setRevealedPiiState({ uid: targetUid, loading: false, data: json.data || {}, error: '' });
+    } catch (err) {
+      setRevealedPiiState({ uid: targetUid, loading: false, data: null, error: err?.message || 'Erro de conexão ao consultar cofre.' });
+    }
+  };
 
   // Troca segura de e-mail do cliente — EXCLUSIVA para Administrador autenticado
   const handleAdminChangeCustomerEmail = async (e) => {
@@ -7905,29 +7933,62 @@ Tenha um dia incrível e cheio de alegrias!`);
           <div className="modal-content glass-panel" style={{ maxWidth: '900px', width: '95%', maxHeight: '90vh', overflowY: 'auto' }}>
             <div className="modal-header" style={{ borderBottom: '1px solid var(--glass-border)', paddingBottom: '1rem', marginBottom: '1.5rem' }}>
               <h2>{isCustomerOnlyRecord ? `Ficha do Cliente — ${enriched.client || d.name}` : `Detalhes do Pedido #${(d.id || 'N/A').slice(-6).toUpperCase()}`}</h2>
-              <button className="close-btn" onClick={() => setSystemDetailsModal(null)}>×</button>
+              <button className="close-btn" onClick={() => { setSystemDetailsModal(null); setRevealedPiiState({ uid: '', loading: false, data: null, error: '' }); }}>×</button>
             </div>
             
             <div className="system-details-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem', marginBottom: '1.5rem' }}>
               <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
-                <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Dados do Cliente</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem' }}>
-                  <div><strong>Nome:</strong> {enriched.client || (matchingCustomer && matchingCustomer.name) || 'Não informado'}</div>
-                  <div><strong>CPF/CNPJ:</strong> {maskCpfDisplay(enriched.cpfMasked || enriched.cpf || enriched.customerCpf)}</div>
-                  <div><strong>E-mail de Cadastro:</strong> {enriched.email}</div>
-                  <div>
-                    <strong>Dica de Senha:</strong>{' '}
-                    <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#c2410c', background: '#fff7ed', padding: '2px 8px', borderRadius: '6px' }}>
-                      {enriched.passwordHint || 'Indisponível (acesso anterior)'}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
+                  <h3 style={{ margin: 0, color: 'var(--primary-color)' }}>Dados do Cliente</h3>
+                  {(matchingCustomer?.piiSealed || d.piiSealed) && (
+                    <span style={{ fontSize: '0.7rem', fontWeight: 800, background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', padding: '0.18rem 0.55rem', borderRadius: '999px' }}>
+                      Cofre AES-256 em Camadas
                     </span>
-                  </div>
-                  <div><strong>Telefone / WhatsApp:</strong> {enriched.phone}</div>
-                  <div><strong>Nascimento:</strong> {enriched.birthday ? new Date(enriched.birthday + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não informado'}</div>
-                  <div><strong>Endereço:</strong> {enriched.address}</div>
-                  {enriched.lastLoginAt && (
-                    <div><strong>Último Acesso na Loja:</strong> {new Date(enriched.lastLoginAt).toLocaleString('pt-BR')}</div>
                   )}
                 </div>
+                {(() => {
+                  const targetPiiUid = customerForEmailEdit.uid || customerForEmailEdit.id || '';
+                  const isRevealedHere = revealedPiiState.uid === targetPiiUid && !!revealedPiiState.data;
+                  const rev = isRevealedHere ? revealedPiiState.data : null;
+                  const fullRevAddr = rev ? [rev.address, rev.neighborhood, rev.city, rev.state, rev.zip].filter(Boolean).join(', ') : '';
+                  return (
+                    <>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem' }}>
+                        <div><strong>Nome:</strong> {enriched.client || (matchingCustomer && matchingCustomer.name) || 'Não informado'}</div>
+                        <div><strong>CPF/CNPJ:</strong> {rev?.cpf || maskCpfDisplay(enriched.cpfMasked || enriched.cpf || enriched.customerCpf)}</div>
+                        <div><strong>E-mail de Cadastro:</strong> {rev?.email || enriched.email}</div>
+                        <div><strong>Telefone / WhatsApp:</strong> {rev?.phone || enriched.phone}</div>
+                        <div><strong>Nascimento:</strong> {enriched.birthday ? new Date(enriched.birthday + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não informado'}</div>
+                        <div><strong>Endereço:</strong> {fullRevAddr || enriched.address}</div>
+                        {enriched.lastLoginAt && (
+                          <div><strong>Último Acesso na Loja:</strong> {new Date(enriched.lastLoginAt).toLocaleString('pt-BR')}</div>
+                        )}
+                      </div>
+
+                      {isManager && targetPiiUid && (
+                        <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px dashed #cbd5e1' }}>
+                          {!isRevealedHere ? (
+                            <button
+                              type="button"
+                              disabled={revealedPiiState.loading}
+                              onClick={() => handleRevealCustomerPii(targetPiiUid)}
+                              style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '10px', border: '1px solid #93c5fd', background: '#eff6ff', color: '#1d4ed8', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+                            >
+                              <IconLock size={14} /> {revealedPiiState.loading ? 'Validando cofre...' : 'Revelar Dados do Cofre (Auditado)'}
+                            </button>
+                          ) : (
+                            <div style={{ fontSize: '0.75rem', color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '0.45rem 0.65rem', fontWeight: 700 }}>
+                              Dados descriptografados em memória para esta sessão (acesso registrado na auditoria LGPD).
+                            </div>
+                          )}
+                          {revealedPiiState.uid === targetPiiUid && revealedPiiState.error && (
+                            <div style={{ marginTop: '0.35rem', fontSize: '0.74rem', color: '#b91c1c' }}>{revealedPiiState.error}</div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 {isAdmin && (
                   <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px dashed #cbd5e1' }}>
