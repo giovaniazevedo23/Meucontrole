@@ -216,6 +216,33 @@ service cloud.firestore {
       allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
     }
 
+    // 14B. Chamados de Suporte e Solicitações de Cancelamento (encaminhados diretamente para a loja)
+    match /support_tickets/{ticketId} {
+      allow read: if isSignedIn() && (
+        resource.data.customerUid == request.auth.uid ||
+        (resource.data.customerEmail != null && resource.data.customerEmail.lower() == userEmail()) ||
+        (isStaff() && resource.data.companyCnpj == staffCompanyCnpj())
+      );
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (
+        (isStaff() && resource.data.companyCnpj == staffCompanyCnpj()) ||
+        (
+          (resource.data.customerUid == request.auth.uid ||
+            (resource.data.customerEmail != null && resource.data.customerEmail.lower() == userEmail())) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies', 'updatedAt', 'status'])
+        )
+      );
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
+    // 14C. Monitor de Falhas e Erros do Sistema (a equipe da loja visualiza, organiza e resolve)
+    match /system_incidents/{incidentId} {
+      allow read: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();
+      allow create: if isSignedIn();
+      allow update: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
     // 15. Cofre de Dados Pessoais em Camadas (Envelope AES-256-GCM + HKDF dividido em 2 coleções)
     // Bloqueio total para navegadores/APKs — leitura e escrita EXCLUSIVAS do servidor via Firebase Admin SDK
     match /customer_pii_vault/{uid} {

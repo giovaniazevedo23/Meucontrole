@@ -924,6 +924,20 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [isSavingServiceSettings, setIsSavingServiceSettings] = useState(false);
   const [serviceReportModal, setServiceReportModal] = useState(null); // { os, reportText, saving }
 
+  // Central de Suporte, Cancelamentos e Monitor de Falhas
+  const [supportTickets, setSupportTickets] = useState([]);
+  const [systemIncidents, setSystemIncidents] = useState([]);
+  const [supportSubTab, setSupportSubTab] = useState('chamados'); // 'chamados' | 'falhas'
+  const [supportFilterStatus, setSupportFilterStatus] = useState('TODOS');
+  const [incidentFilterStatus, setIncidentFilterStatus] = useState('TODOS');
+  const [ticketAdminReplyDrafts, setTicketAdminReplyDrafts] = useState({});
+  const [isSendingTicketReply, setIsSendingTicketReply] = useState('');
+  const [isCancellingDealId, setIsCancellingDealId] = useState('');
+  const [incidentNoteDrafts, setIncidentNoteDrafts] = useState({});
+  const [showNewIncidentForm, setShowNewIncidentForm] = useState(false);
+  const [newIncidentDraft, setNewIncidentDraft] = useState({ module: 'Sistema', severity: 'Média', title: '', details: '' });
+  const [emailHealthStatus, setEmailHealthStatus] = useState({ loaded: false, configured: false, provider: '', from: '' });
+
   const [devServices, setDevServices] = useState([]);
   const [isDevManagerOpen, setIsDevManagerOpen] = useState(false);
   const [isDevModalOpen, setIsDevModalOpen] = useState(false);
@@ -934,6 +948,215 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [sheetsLoading, setSheetsLoading] = useState(false);
   const [sheetsLoaded, setSheetsLoaded] = useState(false);
   const [sheetsActiveTab, setSheetsActiveTab] = useState('Vendas Arquivadas');
+
+    // Consulta status do motor de e-mail anti-spam (Resend) ao abrir Suporte e Falhas
+    React.useEffect(() => {
+      if (activeTab === 'suporte' && !emailHealthStatus.loaded) {
+        fetch('https://geste.app.br/api/email/status')
+          .then(r => r.json())
+          .then(d => setEmailHealthStatus({ loaded: true, configured: !!d?.configured, provider: d?.provider || '', from: d?.from || '' }))
+          .catch(() => setEmailHealthStatus({ loaded: true, configured: false, provider: 'Indisponível', from: '' }));
+      }
+    }, [activeTab, emailHealthStatus.loaded]);
+
+    // Envio de e-mail transacional anti-spam (prioriza Resend autenticado no servidor, fallback EmailJS)
+    const sendAdminEmailPreferServer = async ({ to, subject, html, replyTo, fromName }) => {
+      const cleanTo = String(to || '').trim().toLowerCase();
+      if (!cleanTo) return false;
+      try {
+        const resp = await fetch('https://geste.app.br/api/email/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: cleanTo,
+            subject,
+            html,
+            replyTo: replyTo || currentUser?.email || undefined,
+            fromName: fromName || currentUser?.company || 'GESTE Gestão',
+            companyCnpj: currentUser?.companyCnpj || '',
+          }),
+        });
+        const json = await resp.json().catch(() => ({}));
+        if (resp.ok && json?.ok) return true;
+      } catch (err) {
+        console.warn('Fallback EmailJS no painel:', err?.message || err);
+      }
+      await emailjs.send(
+        'service_n2k30o9',
+        'template_tht2nks',
+        { to_email: cleanTo, subject, html_message: html },
+        { publicKey: 'mNLHg4WMPI_KmzA8c' }
+      );
+      return true;
+    };
+
+    const handleReplySupportTicket = async (ticket) => {
+      const replyText = (ticketAdminReplyDrafts[ticket.id] || '').trim();
+      if (!replyText) return;
+      setIsSendingTicketReply(ticket.id);
+      try {
+        const nowIso = new Date().toISOString();
+        const prevReplies = Array.isArray(ticket.replies) ? ticket.replies : [];
+        const nextStatus = ticket.status === 'Aberto' ? 'Em Análise' : ticket.status;
+        await updateDoc(doc(db, 'support_tickets', ticket.id), {
+          replies: [
+            ...prevReplies,
+            {
+              sender: 'loja',
+              authorName: currentUser?.name || currentUser?.company || 'Equipe da Loja',
+              message: replyText,
+              createdAt: nowIso,
+            },
+          ],
+          status: nextStatus,
+          updatedAt: nowIso,
+        });
+        setTicketAdminReplyDrafts(prev => ({ ...prev, [ticket.id]: '' }));
+
+        // Envia resposta limpa para o e-mail do cliente
+        if (ticket.customerEmail) {
+          const storeName = currentUser?.company || ticket.companyName || 'Loja';
+          const escapedReply = replyText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
+          const replyHtml = `
+            <div style="font-family: Arial, Helvetica, sans-serif; color: #1f2937; max-width: 580px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden;">
+              <div style="background: #f97316; padding: 18px 24px; color: #ffffff;">
+                <strong style="font-size: 18px;">${storeName}</strong>
+                <div style="font-size: 13px; opacity: 0.95; margin-top: 2px;">Resposta ao seu chamado ${ticket.protocol || ''}</div>
+              </div>
+              <div style="padding: 22px 24px; font-size: 14px; line-height: 1.6;">
+                <p style="margin: 0 0 12px;">Olá, <strong>${ticket.customerName || 'Cliente'}</strong>.</p>
+                <p style="margin: 0 0 12px;">A equipe da <strong>${storeName}</strong> respondeu ao seu atendimento:</p>
+                <div style="background: #f8fafc; border-left: 3px solid #f97316; padding: 12px 14px; border-radius: 4px; margin-bottom: 16px;">
+                  ${escapedReply}
+                </div>
+                <p style="margin: 0; font-size: 13px; color: #64748b;">Você pode acompanhar todo o histórico em <strong>Suporte → Meus Chamados</strong> na loja ou responder a este e-mail.</p>
+              </div>
+            </div>
+          `;
+          await sendAdminEmailPreferServer({
+            to: ticket.customerEmail,
+            subject: `Resposta ao chamado ${ticket.protocol || ''} — ${storeName}`,
+            html: replyHtml,
+            replyTo: currentUser?.email || undefined,
+            fromName: storeName,
+          }).catch(() => {});
+        }
+      } catch (err) {
+        console.error('Erro ao responder chamado:', err);
+        alert('Erro ao enviar resposta: ' + (err?.message || 'tente novamente.'));
+      }
+      setIsSendingTicketReply('');
+    };
+
+    const handleUpdateSupportTicketStatus = async (ticket, nextStatus) => {
+      try {
+        const nowIso = new Date().toISOString();
+        await updateDoc(doc(db, 'support_tickets', ticket.id), {
+          status: nextStatus,
+          ...(nextStatus === 'Resolvido' ? { resolvedAt: nowIso, resolvedBy: currentUser?.email || '' } : {}),
+          updatedAt: nowIso,
+        });
+      } catch (err) {
+        alert('Erro ao atualizar status do chamado: ' + (err?.message || 'tente novamente.'));
+      }
+    };
+
+    const handleApproveOrderCancellation = async (dealId, ticket = null, forceWithoutMpRefund = false) => {
+      if (!dealId) return;
+      const linkedDeal = deals.find(d => d.id === dealId);
+      const hasMp = Boolean(linkedDeal?.mpPaymentId || ticket?.dealMpPaymentId);
+      if (!forceWithoutMpRefund) {
+        const confirmText = hasMp
+          ? `Confirmar cancelamento do Pedido #${String(dealId).slice(-6)}?\n\nO sistema irá:\n1. Estornar automaticamente no Mercado Pago da loja\n2. Devolver os produtos ao estoque\n3. Marcar o pedido como Cancelado e avisar o cliente.`
+          : `Confirmar cancelamento do Pedido #${String(dealId).slice(-6)}?\n\nO sistema irá:\n1. Devolver os produtos ao estoque\n2. Marcar o pedido como Cancelado e avisar o cliente.`;
+        if (!window.confirm(confirmText)) return;
+      }
+
+      setIsCancellingDealId(dealId);
+      try {
+        const fbUser = auth.currentUser;
+        if (!fbUser) throw new Error('Sessão expirada. Entre novamente no GESTE Gestão.');
+        const idToken = await fbUser.getIdToken();
+        const resp = await fetch('https://geste.app.br/api/admin/cancel-deal', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            dealId,
+            companyCnpj: currentUser?.companyCnpj || '',
+            reason: ticket?.message ? `Solicitação do cliente (${ticket.protocol || ''}): ${ticket.message.slice(0, 180)}` : 'Cancelamento aprovado pela equipe da loja',
+            ticketId: ticket?.id || '',
+            refundMercadoPago: !forceWithoutMpRefund,
+          }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data?.ok) {
+          if (data?.allowForceCancelWithoutRefund && !forceWithoutMpRefund) {
+            const proceedManual = window.confirm(
+              `${data.error}\n\nDeseja cancelar o pedido e devolver o estoque mesmo assim (marcando o estorno como manual)?`
+            );
+            if (proceedManual) {
+              setIsCancellingDealId('');
+              return handleApproveOrderCancellation(dealId, ticket, true);
+            }
+            setIsCancellingDealId('');
+            return;
+          }
+          throw new Error(data?.error || 'Não foi possível cancelar o pedido.');
+        }
+        alert(
+          `Pedido #${String(dealId).slice(-6)} cancelado com sucesso!\n\n` +
+          `• Estoque devolvido: ${data.restoredItemsCount || 0} unidade(s)\n` +
+          `• Reembolso: ${data.refundMessage || 'Concluído'}`
+        );
+      } catch (err) {
+        console.error('Erro ao aprovar cancelamento:', err);
+        alert('Erro ao cancelar pedido: ' + (err?.message || 'verifique sua conexão e tente novamente.'));
+      }
+      setIsCancellingDealId('');
+    };
+
+    const handleUpdateIncidentStatus = async (incident, nextStatus) => {
+      try {
+        const nowIso = new Date().toISOString();
+        const note = incidentNoteDrafts[incident.id] !== undefined ? incidentNoteDrafts[incident.id] : (incident.resolutionNote || '');
+        await updateDoc(doc(db, 'system_incidents', incident.id), {
+          status: nextStatus,
+          resolutionNote: note,
+          ...(nextStatus === 'Resolvido' ? { resolvedAt: nowIso, resolvedBy: currentUser?.name || currentUser?.email || '' } : {}),
+          updatedAt: nowIso,
+        });
+      } catch (err) {
+        alert('Erro ao atualizar falha: ' + (err?.message || 'tente novamente.'));
+      }
+    };
+
+    const handleCreateManualIncident = async (e) => {
+      e.preventDefault();
+      if (!newIncidentDraft.title.trim()) return;
+      try {
+        const nowIso = new Date().toISOString();
+        await addDoc(collection(db, 'system_incidents'), {
+          companyCnpj: currentUser?.companyCnpj || '',
+          module: newIncidentDraft.module || 'Sistema',
+          severity: newIncidentDraft.severity || 'Média',
+          title: newIncidentDraft.title.trim(),
+          details: newIncidentDraft.details.trim(),
+          source: 'manual-equipe',
+          status: 'Novo',
+          resolutionNote: '',
+          createdBy: currentUser?.name || currentUser?.email || '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+        setNewIncidentDraft({ module: 'Sistema', severity: 'Média', title: '', details: '' });
+        setShowNewIncidentForm(false);
+      } catch (err) {
+        alert('Erro ao registrar ocorrência: ' + (err?.message || 'tente novamente.'));
+      }
+    };
 
     // Auto-load sheets when Sistema tab is opened
     React.useEffect(() => {
@@ -1021,6 +1244,26 @@ Tenha um dia incrível e cheio de alegrias!`);
       (err) => console.warn('Aviso ao ler service_orders:', err?.code || err)
     );
 
+    const unsubSupportTickets = onSnapshot(
+      query(collection(db, 'support_tickets'), where('companyCnpj', '==', activeCnpj)),
+      (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
+        setSupportTickets(list);
+      },
+      (err) => console.warn('Aviso ao ler support_tickets:', err?.code || err)
+    );
+
+    const unsubSystemIncidents = onSnapshot(
+      query(collection(db, 'system_incidents'), where('companyCnpj', '==', activeCnpj)),
+      (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        setSystemIncidents(list);
+      },
+      (err) => console.warn('Aviso ao ler system_incidents:', err?.code || err)
+    );
+
     const ordersQ = query(collection(db, 'orders'), where('companyCnpj', '==', activeCnpj));
     const unsubOrders = onSnapshot(ordersQ, (snap) => {
       setOrders(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
@@ -1085,6 +1328,8 @@ Tenha um dia incrível e cheio de alegrias!`);
       unsubExpenses();
       unsubDev();
       unsubServiceOrders();
+      unsubSupportTickets();
+      unsubSystemIncidents();
       unsubOrders();
       unsubPageViews();
     };
@@ -2456,16 +2701,12 @@ Tenha um dia incrível e cheio de alegrias!`);
         </div>
       </div>
     `;
-    await emailjs.send(
-      'service_n2k30o9',
-      'template_tht2nks',
-      {
-        to_email: targetEmail,
-        subject: `Redefinir sua senha de acesso — ${appTitle}`,
-        html_message: resetHtml
-      },
-      { publicKey: 'mNLHg4WMPI_KmzA8c' }
-    );
+    await sendAdminEmailPreferServer({
+      to: targetEmail,
+      subject: `Redefinir sua senha de acesso — ${appTitle}`,
+      html: resetHtml,
+      fromName: appTitle,
+    });
   };
 
   const resolveStaffProfileByEmail = async (cleanEmail, rawTrimmedEmail, uid) => {
@@ -2677,16 +2918,12 @@ Tenha um dia incrível e cheio de alegrias!`);
         <p style="font-size: 13px; color: #6B7280; text-align: center;">Se você não solicitou este cadastro, basta ignorar este e-mail — nenhuma conta será criada.</p>
       </div>
     `;
-    await emailjs.send(
-      'service_n2k30o9',
-      'template_tht2nks',
-      {
-        to_email: targetEmail,
-        subject: `${code} é o seu código de verificação — GESTE Gestão`,
-        html_message: otpHtml
-      },
-      { publicKey: 'mNLHg4WMPI_KmzA8c' }
-    );
+    await sendAdminEmailPreferServer({
+      to: targetEmail,
+      subject: `${code} é o seu código de verificação — GESTE Gestão`,
+      html: otpHtml,
+      fromName: 'GESTE Gestão',
+    });
   };
 
   const handleResendAdminOtp = async () => {
@@ -4052,6 +4289,9 @@ Tenha um dia incrível e cheio de alegrias!`);
   }
 
   const pendingServiceOrdersCount = serviceOrders.filter(os => os.status === 'Agendada' || os.status === 'Em Execução').length;
+  const openSupportTicketsCount = supportTickets.filter(t => t.status !== 'Resolvido').length;
+  const openSystemIncidentsCount = systemIncidents.filter(i => i.status !== 'Resolvido').length;
+  const totalOpenSupportAndIncidents = openSupportTicketsCount + openSystemIncidentsCount;
   const navTabs = [
     { id: 'produtos', title: 'Produtos', subtitle: 'Catálogo de produtos', Icon: IconPackage },
     { id: 'estoque', title: 'Estoque Atual', subtitle: 'Visão geral', Icon: IconLayoutGrid },
@@ -4061,6 +4301,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     { id: 'crm', title: 'Vendas', subtitle: 'Gestão de vendas', Icon: IconBadgeDollar },
     { id: 'pedidos', title: 'Pedidos Solicitados', subtitle: 'Pedidos abertos', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
     { id: 'servicos', title: 'Serviços', subtitle: 'Agendamentos, unidades e OS', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
+    { id: 'suporte', title: 'Suporte e Falhas', subtitle: 'Chamados, cancelamentos e erros', Icon: IconMessageCircle, hasBadge: totalOpenSupportAndIncidents > 0 },
     { id: 'sistema', title: 'Sistema', subtitle: 'Configurações gerais', Icon: IconSettings },
   ];
   const activeTabInfo = activeTab === 'hub'
@@ -4274,7 +4515,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   const sidebarGroups = [
     {
       label: 'Operação',
-      items: ['produtos', 'estoque', 'movimentacoes', 'pedidos', 'servicos']
+      items: ['produtos', 'estoque', 'movimentacoes', 'pedidos', 'servicos', 'suporte']
     },
     {
       label: 'Comercial',
@@ -5441,6 +5682,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 { id: 'compras', title: 'Compras', sub: 'Fornecedores', Icon: IconShoppingBag },
                 { id: 'pedidos', title: 'Pedidos', sub: 'Vitrine online', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
                 { id: 'servicos', title: 'Ordens de Serviço', sub: 'Agendamentos / OS', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
+                { id: 'suporte', title: 'Suporte e Falhas', sub: 'Chamados e erros', Icon: IconMessageCircle, hasBadge: totalOpenSupportAndIncidents > 0 },
                 { id: 'planos', title: 'Planos', sub: currentPlanObj.name.replace('GESTE ', ''), Icon: IconSparkles },
                 { id: 'sistema', title: 'Sistema', sub: 'Busca e registros', Icon: IconSettings },
               ].map(({ id, title, sub, Icon, hasBadge }) => (
@@ -5559,6 +5801,19 @@ Tenha um dia incrível e cheio de alegrias!`);
                           <button className="btn-secondary" style={{ flex: 1 }} onClick={() => setTrackingModal({ dealId: deal.id, msg: '' })}>
                             Atualizar Rastreio
                           </button>
+                          {deal.status !== 'Perdido' && deal.shippingStatus !== 'Cancelado' && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={isCancellingDealId === deal.id}
+                              style={{ width: '100%', color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2', fontWeight: 700 }}
+                              onClick={() => handleApproveOrderCancellation(deal.id, null, false)}
+                            >
+                              {isCancellingDealId === deal.id
+                                ? 'Cancelando...'
+                                : (deal.mpPaymentId ? 'Cancelar Pedido + Estornar Mercado Pago' : 'Cancelar Pedido e Devolver Estoque')}
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))
@@ -6120,6 +6375,414 @@ Tenha um dia incrível e cheio de alegrias!`);
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {activeTab === 'suporte' && (() => {
+          const openCancelCount = supportTickets.filter(t => t.category === 'Cancelamento / Reembolso' && t.status !== 'Resolvido').length;
+          const resolvedTicketsCount = supportTickets.filter(t => t.status === 'Resolvido').length;
+          const filteredTickets = supportTickets.filter(t => {
+            if (supportFilterStatus === 'TODOS') return true;
+            if (supportFilterStatus === 'CANCELAMENTOS') return t.category === 'Cancelamento / Reembolso';
+            return (t.status || 'Aberto') === supportFilterStatus;
+          });
+          const filteredIncidents = systemIncidents.filter(inc => {
+            if (incidentFilterStatus === 'TODOS') return true;
+            return (inc.status || 'Novo') === incidentFilterStatus;
+          });
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              {/* Cabeçalho e KPIs */}
+              <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.85rem', marginBottom: '1rem' }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)' }}>Central de Suporte, Cancelamentos e Falhas</h2>
+                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                      Todas as dúvidas, pedidos de cancelamento e alertas de erros desta loja ficam organizados aqui para resolução rápida.
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setSupportSubTab('chamados')}
+                      style={{
+                        padding: '0.55rem 1rem', borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.84rem',
+                        background: supportSubTab === 'chamados' ? '#f97316' : '#f1f5f9',
+                        color: supportSubTab === 'chamados' ? '#ffffff' : '#334155',
+                      }}
+                    >
+                      Chamados e Cancelamentos ({openSupportTicketsCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSupportSubTab('falhas')}
+                      style={{
+                        padding: '0.55rem 1rem', borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.84rem',
+                        background: supportSubTab === 'falhas' ? '#dc2626' : '#f1f5f9',
+                        color: supportSubTab === 'falhas' ? '#ffffff' : '#334155',
+                      }}
+                    >
+                      Falhas e Erros ({openSystemIncidentsCount})
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.85rem' }}>
+                  <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '12px', padding: '0.9rem 1rem' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase' }}>Chamados Pendentes</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#1e3a8a', marginTop: '0.2rem' }}>{openSupportTicketsCount}</div>
+                  </div>
+                  <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', padding: '0.9rem 1rem' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#b91c1c', textTransform: 'uppercase' }}>Cancelamentos Abertos</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#7f1d1d', marginTop: '0.2rem' }}>{openCancelCount}</div>
+                  </div>
+                  <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.9rem 1rem' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#c2410c', textTransform: 'uppercase' }}>Falhas em Aberto</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#9a3412', marginTop: '0.2rem' }}>{openSystemIncidentsCount}</div>
+                  </div>
+                  <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.9rem 1rem' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase' }}>Chamados Resolvidos</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#14532d', marginTop: '0.2rem' }}>{resolvedTicketsCount}</div>
+                  </div>
+                </div>
+              </div>
+
+              {supportSubTab === 'chamados' ? (
+                <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                    {[
+                      { id: 'TODOS', label: `Todos (${supportTickets.length})` },
+                      { id: 'CANCELAMENTOS', label: `Cancelamentos (${supportTickets.filter(t => t.category === 'Cancelamento / Reembolso').length})` },
+                      { id: 'Aberto', label: 'Abertos' },
+                      { id: 'Em Análise', label: 'Em Análise' },
+                      { id: 'Resolvido', label: 'Resolvidos' },
+                    ].map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setSupportFilterStatus(f.id)}
+                        style={{
+                          padding: '0.45rem 0.85rem', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
+                          border: supportFilterStatus === f.id ? '1px solid #f97316' : '1px solid #cbd5e1',
+                          background: supportFilterStatus === f.id ? '#fff7ed' : '#ffffff',
+                          color: supportFilterStatus === f.id ? '#c2410c' : '#475569',
+                        }}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {filteredTickets.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: '#64748b', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
+                      Nenhum chamado encontrado neste filtro. Quando um cliente enviar uma dúvida, problema ou pedido de cancelamento na loja online, ele aparecerá aqui em tempo real.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                      {filteredTickets.map((tk) => {
+                        const linkedDeal = tk.dealId ? deals.find(d => d.id === tk.dealId) : null;
+                        const isCancelRequest = tk.category === 'Cancelamento / Reembolso';
+                        const dealAlreadyCancelled = linkedDeal && (linkedDeal.status === 'Perdido' || linkedDeal.shippingStatus === 'Cancelado');
+                        const stBg = tk.status === 'Resolvido' ? '#dcfce7' : tk.status === 'Em Análise' ? '#fef3c7' : '#dbeafe';
+                        const stColor = tk.status === 'Resolvido' ? '#166534' : tk.status === 'Em Análise' ? '#92400e' : '#1d4ed8';
+                        const replies = Array.isArray(tk.replies) ? tk.replies : [];
+
+                        return (
+                          <div key={tk.id} style={{ border: isCancelRequest && tk.status !== 'Resolvido' ? '1.5px solid #fca5a5' : '1px solid #e2e8f0', borderRadius: '14px', padding: '1.1rem', background: '#ffffff' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                  <strong style={{ fontSize: '1rem', color: '#0f172a' }}>{tk.protocol || `#${tk.id.slice(-6)}`}</strong>
+                                  <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '2px 9px', borderRadius: '999px', background: isCancelRequest ? '#fee2e2' : '#f1f5f9', color: isCancelRequest ? '#b91c1c' : '#334155' }}>
+                                    {tk.category || 'Suporte'}
+                                  </span>
+                                  <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '2px 9px', borderRadius: '999px', background: stBg, color: stColor }}>
+                                    {tk.status || 'Aberto'}
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: '0.3rem' }}>
+                                  <strong>{tk.customerName || 'Cliente'}</strong>
+                                  {tk.customerEmail ? ` · ${tk.customerEmail}` : ''}
+                                  {tk.customerPhone ? ` · ${tk.customerPhone}` : ''}
+                                  {tk.createdAt ? ` · ${new Date(tk.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}
+                                </div>
+                              </div>
+
+                              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                {tk.status !== 'Em Análise' && tk.status !== 'Resolvido' && (
+                                  <button type="button" className="btn-secondary" style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }} onClick={() => handleUpdateSupportTicketStatus(tk, 'Em Análise')}>
+                                    Marcar Em Análise
+                                  </button>
+                                )}
+                                {tk.status !== 'Resolvido' ? (
+                                  <button type="button" className="btn-secondary" style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem', color: '#15803d', borderColor: '#86efac' }} onClick={() => handleUpdateSupportTicketStatus(tk, 'Resolvido')}>
+                                    Marcar Resolvido
+                                  </button>
+                                ) : (
+                                  <button type="button" className="btn-secondary" style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }} onClick={() => handleUpdateSupportTicketStatus(tk, 'Aberto')}>
+                                    Reabrir
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Pedido vinculado + Ação de Cancelamento com Estorno Automático MP */}
+                            {tk.dealId && (
+                              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '10px', padding: '0.75rem 0.9rem', marginBottom: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }}>
+                                <div style={{ fontSize: '0.82rem', color: '#7c2d12' }}>
+                                  <strong>Pedido #{String(tk.dealId).slice(-6)}</strong>
+                                  {linkedDeal ? ` · R$ ${Number(linkedDeal.value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · ${linkedDeal.paymentMethod || 'Pagamento'} · Status: ${linkedDeal.status === 'Perdido' ? 'Cancelado' : (linkedDeal.shippingStatus || 'Ativo')}` : (tk.dealSummary ? ` · ${tk.dealSummary}` : '')}
+                                  {(linkedDeal?.mpPaymentId || tk.dealMpPaymentId) && (
+                                    <span style={{ marginLeft: '0.45rem', background: '#dbeafe', color: '#1e40af', padding: '1px 7px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700 }}>
+                                      Pago via Mercado Pago (Estorno Automático)
+                                    </span>
+                                  )}
+                                </div>
+                                {linkedDeal && !dealAlreadyCancelled && (
+                                  <button
+                                    type="button"
+                                    disabled={isCancellingDealId === tk.dealId}
+                                    onClick={() => handleApproveOrderCancellation(tk.dealId, tk, false)}
+                                    style={{
+                                      background: '#dc2626', color: '#ffffff', border: 'none', borderRadius: '8px',
+                                      padding: '0.45rem 0.85rem', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                                    }}
+                                  >
+                                    {isCancellingDealId === tk.dealId
+                                      ? 'Cancelando e estornando...'
+                                      : (linkedDeal.mpPaymentId ? 'Aprovar Cancelamento + Estornar MP e Devolver Estoque' : 'Aprovar Cancelamento e Devolver Estoque')}
+                                  </button>
+                                )}
+                                {dealAlreadyCancelled && (
+                                  <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#166534', background: '#dcfce7', padding: '3px 9px', borderRadius: '999px' }}>
+                                    Pedido já cancelado {linkedDeal.refundStatus === 'refunded' ? '(Estornado no MP)' : ''}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Mensagem original + anexo */}
+                            <div style={{ background: '#f8fafc', padding: '0.85rem 1rem', borderRadius: '10px', fontSize: '0.88rem', color: '#1e293b', lineHeight: 1.5, marginBottom: '0.75rem' }}>
+                              {tk.message}
+                              {tk.attachment && (
+                                <div style={{ marginTop: '0.65rem' }}>
+                                  <img src={tk.attachment} alt="Anexo do cliente" style={{ maxWidth: '280px', maxHeight: '220px', borderRadius: '8px', border: '1px solid #cbd5e1', objectFit: 'contain' }} />
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Histórico de respostas */}
+                            {replies.length > 0 && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.75rem' }}>
+                                {replies.map((rp, i) => (
+                                  <div key={i} style={{
+                                    padding: '0.6rem 0.85rem', borderRadius: '8px', fontSize: '0.83rem',
+                                    background: rp.sender === 'loja' ? '#fff7ed' : '#f1f5f9',
+                                    borderLeft: rp.sender === 'loja' ? '3px solid #f97316' : '3px solid #64748b',
+                                  }}>
+                                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: rp.sender === 'loja' ? '#c2410c' : '#475569', marginBottom: '0.2rem' }}>
+                                      {rp.authorName || (rp.sender === 'loja' ? 'Equipe da Loja' : 'Cliente')} · {rp.createdAt ? new Date(rp.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                                    </div>
+                                    <div>{rp.message}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Campo de resposta ao cliente */}
+                            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                              <input
+                                type="text"
+                                placeholder="Escreva uma resposta para o cliente (salva no portal e envia por e-mail)..."
+                                value={ticketAdminReplyDrafts[tk.id] || ''}
+                                onChange={(e) => setTicketAdminReplyDrafts(prev => ({ ...prev, [tk.id]: e.target.value }))}
+                                style={{ flex: 1, padding: '0.6rem 0.85rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                              />
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                disabled={isSendingTicketReply === tk.id || !(ticketAdminReplyDrafts[tk.id] || '').trim()}
+                                onClick={() => handleReplySupportTicket(tk)}
+                                style={{ padding: '0.6rem 1.05rem', fontSize: '0.84rem' }}
+                              >
+                                {isSendingTicketReply === tk.id ? 'Enviando...' : 'Responder'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* ABA 2: MONITOR DE FALHAS E ERROS DO SISTEMA */
+                <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  {/* Status do Motor de E-mail Anti-Spam */}
+                  <div style={{
+                    padding: '0.9rem 1.1rem', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem',
+                    background: emailHealthStatus.configured ? '#f0fdf4' : '#fffbeb',
+                    border: emailHealthStatus.configured ? '1px solid #86efac' : '1px solid #fde68a',
+                  }}>
+                    <div style={{ fontSize: '0.84rem', color: emailHealthStatus.configured ? '#166534' : '#92400e', lineHeight: 1.45 }}>
+                      <strong>Entrega de E-mails (Anti-Spam):</strong>{' '}
+                      {emailHealthStatus.configured
+                        ? `Ativo via Resend autenticado (${emailHealthStatus.from || 'suporte@geste.app.br'}).`
+                        : 'Usando modo compatibilidade (EmailJS). Configure RESEND_API_KEY no Render + DNS no Cloudflare para entregar 100% na Caixa de Entrada.'}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '0.45rem 0.9rem', fontSize: '0.8rem' }}
+                      onClick={() => setShowNewIncidentForm(prev => !prev)}
+                    >
+                      {showNewIncidentForm ? 'Fechar Formulário' : '+ Registrar Falha / Ocorrência'}
+                    </button>
+                  </div>
+
+                  {showNewIncidentForm && (
+                    <form onSubmit={handleCreateManualIncident} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'grid', gap: '0.75rem' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.3rem' }}>Módulo</label>
+                          <select value={newIncidentDraft.module} onChange={e => setNewIncidentDraft(p => ({ ...p, module: e.target.value }))} style={{ width: '100%', padding: '0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                            <option value="Pagamentos">Pagamentos</option>
+                            <option value="E-mail">E-mail</option>
+                            <option value="Pedidos">Pedidos</option>
+                            <option value="Estoque">Estoque</option>
+                            <option value="Loja Online">Loja Online</option>
+                            <option value="Sistema">Sistema</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.3rem' }}>Gravidade</label>
+                          <select value={newIncidentDraft.severity} onChange={e => setNewIncidentDraft(p => ({ ...p, severity: e.target.value }))} style={{ width: '100%', padding: '0.55rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                            <option value="Alta">Alta</option>
+                            <option value="Média">Média</option>
+                            <option value="Baixa">Baixa</option>
+                          </select>
+                        </div>
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Resumo da falha ou problema encontrado..."
+                        value={newIncidentDraft.title}
+                        onChange={e => setNewIncidentDraft(p => ({ ...p, title: e.target.value }))}
+                        style={{ padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }}
+                      />
+                      <textarea
+                        placeholder="Detalhes técnicos, pedido afetado ou passos para reproduzir..."
+                        value={newIncidentDraft.details}
+                        onChange={e => setNewIncidentDraft(p => ({ ...p, details: e.target.value }))}
+                        style={{ padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem', minHeight: '75px' }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button type="submit" className="btn-primary" style={{ padding: '0.5rem 1.1rem', fontSize: '0.84rem' }}>Salvar Ocorrência</button>
+                      </div>
+                    </form>
+                  )}
+
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    {['TODOS', 'Novo', 'Em Análise', 'Resolvido'].map(st => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setIncidentFilterStatus(st)}
+                        style={{
+                          padding: '0.42rem 0.85rem', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
+                          border: incidentFilterStatus === st ? '1px solid #dc2626' : '1px solid #cbd5e1',
+                          background: incidentFilterStatus === st ? '#fef2f2' : '#ffffff',
+                          color: incidentFilterStatus === st ? '#b91c1c' : '#475569',
+                        }}
+                      >
+                        {st === 'TODOS' ? `Todas (${systemIncidents.length})` : st}
+                      </button>
+                    ))}
+                  </div>
+
+                  {filteredIncidents.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: '#15803d', background: '#f0fdf4', borderRadius: '12px', border: '1px dashed #86efac', fontWeight: 600 }}>
+                      Nenhuma falha ativa registrada. O sistema está operando normalmente!
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                      {filteredIncidents.map(inc => {
+                        const sevBg = inc.severity === 'Alta' ? '#fee2e2' : inc.severity === 'Baixa' ? '#e0f2fe' : '#fef3c7';
+                        const sevColor = inc.severity === 'Alta' ? '#b91c1c' : inc.severity === 'Baixa' ? '#0369a1' : '#92400e';
+                        const stBg = inc.status === 'Resolvido' ? '#dcfce7' : inc.status === 'Em Análise' ? '#fef3c7' : '#fee2e2';
+                        const stColor = inc.status === 'Resolvido' ? '#166534' : inc.status === 'Em Análise' ? '#92400e' : '#b91c1c';
+                        return (
+                          <div key={inc.id} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', background: '#ffffff' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.45rem' }}>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: sevBg, color: sevColor }}>
+                                    {inc.severity || 'Média'}
+                                  </span>
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#f1f5f9', color: '#334155' }}>
+                                    {inc.module || 'Sistema'}
+                                  </span>
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: stBg, color: stColor }}>
+                                    {inc.status || 'Novo'}
+                                  </span>
+                                  <strong style={{ fontSize: '0.94rem', color: '#0f172a' }}>{inc.title}</strong>
+                                </div>
+                                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.25rem' }}>
+                                  Origem: {inc.source || 'sistema'}
+                                  {inc.dealId ? ` · Pedido #${String(inc.dealId).slice(-6)}` : ''}
+                                  {inc.customerEmail ? ` · ${inc.customerEmail}` : ''}
+                                  {inc.createdAt ? ` · ${new Date(inc.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}
+                                </div>
+                              </div>
+                            </div>
+
+                            {inc.details && (
+                              <div style={{ background: '#f8fafc', padding: '0.65rem 0.85rem', borderRadius: '8px', fontSize: '0.82rem', color: '#334155', marginBottom: '0.65rem', whiteSpace: 'pre-wrap' }}>
+                                {inc.details}
+                              </div>
+                            )}
+
+                            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                              <input
+                                type="text"
+                                placeholder="Anotação de resolução (o que foi feito para corrigir)..."
+                                value={incidentNoteDrafts[inc.id] !== undefined ? incidentNoteDrafts[inc.id] : (inc.resolutionNote || '')}
+                                onChange={e => setIncidentNoteDrafts(prev => ({ ...prev, [inc.id]: e.target.value }))}
+                                style={{ flex: '1 1 240px', padding: '0.48rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                              />
+                              {inc.status !== 'Em Análise' && inc.status !== 'Resolvido' && (
+                                <button type="button" className="btn-secondary" style={{ padding: '0.42rem 0.75rem', fontSize: '0.78rem' }} onClick={() => handleUpdateIncidentStatus(inc, 'Em Análise')}>
+                                  Em Análise
+                                </button>
+                              )}
+                              {inc.status !== 'Resolvido' && (
+                                <button type="button" className="btn-primary" style={{ padding: '0.42rem 0.8rem', fontSize: '0.78rem', background: '#16a34a' }} onClick={() => handleUpdateIncidentStatus(inc, 'Resolvido')}>
+                                  Marcar Resolvido
+                                </button>
+                              )}
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{ padding: '0.42rem 0.7rem', fontSize: '0.78rem', color: '#dc2626', borderColor: '#fecaca' }}
+                                  onClick={async () => {
+                                    if (!window.confirm('Remover este registro de falha?')) return;
+                                    try { await deleteDoc(doc(db, 'system_incidents', inc.id)); } catch {}
+                                  }}
+                                >
+                                  Excluir
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
