@@ -100,3 +100,92 @@ export function exportToPdf(data, title = 'Relatório', filename = 'relatorio', 
 
   doc.save(`${filename}.pdf`);
 }
+
+/**
+ * Gera um comprovante profissional em PDF (A4 Retrato) para uma Ordem de Serviço (OS).
+ */
+export function exportServiceOrderPdf(os, companyName = 'GESTE', companyCnpj = '') {
+  if (!os) return;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const osCode = os.osNumber || `OS-${String(os.id || '').slice(-6).toUpperCase()}`;
+
+  // Cabeçalho escuro com destaque laranja GESTE
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, 210, 30, 'F');
+  doc.setFillColor(249, 115, 22);
+  doc.rect(0, 29, 210, 2.2, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.text(`ORDEM DE SERVIÇO · ${osCode}`, 14, 14);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(`${companyName || 'GESTE'}${companyCnpj ? ` · CNPJ: ${companyCnpj}` : ''}`, 14, 21);
+  doc.text(`Origem: ${os.origin || 'Presencial'}  |  Status: ${os.status || 'Agendada'}`, 196, 14, { align: 'right' });
+  const createdStr = os.createdAt ? new Date(os.createdAt).toLocaleString('pt-BR') : new Date().toLocaleString('pt-BR');
+  doc.text(`Emitida em: ${createdStr}`, 196, 21, { align: 'right' });
+
+  // Bloco 1: Dados do Cliente
+  let y = 40;
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('1. Dados do Cliente', 14, y);
+  y += 4;
+  autoTable(doc, {
+    startY: y,
+    theme: 'grid',
+    styles: { fontSize: 9, cellPadding: 3, textColor: [30, 41, 59] },
+    columnStyles: { 0: { fontStyle: 'bold', fillColor: [248, 250, 252], cellWidth: 42 } },
+    body: [
+      ['Nome do Cliente', os.customerName || 'Não informado'],
+      ['Telefone / WhatsApp', os.customerPhone || 'Não informado'],
+      ['E-mail', os.customerEmail || 'Não informado'],
+      ['CPF / Documento', os.customerCpf || 'Não informado'],
+      ['Endereço', os.customerAddress || 'Não informado'],
+    ],
+    margin: { left: 14, right: 14 },
+  });
+
+  // Bloco 2: Produto, Serviço & Agendamento
+  y = (doc.lastAutoTable?.finalY || y + 40) + 9;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('2. Detalhamento do Serviço & Produto', 14, y);
+  y += 4;
+  const schedLabel = os.scheduledDate
+    ? `${os.scheduledDate.split('-').reverse().join('/')}${os.scheduledTime ? ` às ${os.scheduledTime}` : ''}`
+    : (os.scheduledTime || 'A combinar');
+  const valorFmt = Number(os.totalValue || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  autoTable(doc, {
+    startY: y,
+    theme: 'grid',
+    styles: { fontSize: 9, cellPadding: 3, textColor: [30, 41, 59] },
+    columnStyles: { 0: { fontStyle: 'bold', fillColor: [248, 250, 252], cellWidth: 42 } },
+    body: [
+      ['Produto / Item', os.productName || 'Serviço Avulso'],
+      ['Serviço Ofertado', os.serviceName || 'Serviço Técnico'],
+      ['Detalhamento', os.serviceDetails || os.notes || 'Sem observações adicionais'],
+      ['Agendamento', schedLabel],
+      ['Técnico / Responsável', os.technician || os.salesperson || 'Equipe da Loja'],
+      ['Forma de Pagamento', `${os.paymentMethod || 'Pagamento na Hora'} — ${os.paymentStatus || 'A Receber na Hora'}`],
+      ['Valor Total', valorFmt],
+    ],
+    margin: { left: 14, right: 14 },
+  });
+
+  // Linhas de Assinatura
+  const sigY = Math.min(265, (doc.lastAutoTable?.finalY || 180) + 32);
+  doc.setDrawColor(148, 163, 184);
+  doc.line(18, sigY, 94, sigY);
+  doc.line(116, sigY, 192, sigY);
+  doc.setFontSize(8.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(71, 85, 105);
+  doc.text('Assinatura do Cliente', 56, sigY + 5, { align: 'center' });
+  doc.text(`Responsável (${companyName || 'Loja'})`, 154, sigY + 5, { align: 'center' });
+
+  doc.save(`${osCode.replace(/[^A-Za-z0-9-_]/g, '_')}.pdf`);
+}

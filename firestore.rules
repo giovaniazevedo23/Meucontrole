@@ -195,6 +195,18 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // 14. Ordens de Serviço & Agendamentos (Loja Online e Atendimento Presencial)
+    match /service_orders/{osId} {
+      allow read: if isSignedIn() && (
+        resource.data.customerUid == request.auth.uid ||
+        (resource.data.customerEmail != null && resource.data.customerEmail.lower() == userEmail()) ||
+        (isStaff() && resource.data.companyCnpj == staffCompanyCnpj())
+      );
+      allow create: if isSignedIn();
+      allow update: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
     // Bloqueia qualquer outra coleção não listada explicitamente
     match /{document=**} {
       allow read, write: if false;

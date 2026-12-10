@@ -10,7 +10,7 @@ import emailjs from '@emailjs/browser';
 import { generateDanfeHtml } from './utils/danfeTemplate';
 import { fetchAllSheets, SHEET_TABS } from './utils/sheetsReader';
 import { exportToExcel, exportMultipleSheetsToExcel } from './utils/excelExport';
-import { exportToPdf } from './utils/pdfExport';
+import { exportToPdf, exportServiceOrderPdf } from './utils/pdfExport';
 import * as XLSX from 'xlsx';
 import {
   IconPackage,
@@ -40,6 +40,7 @@ import {
   IconSparkles,
   IconArrowLeft,
   IconMessageCircle,
+  IconWrench,
 } from './components/Icons';
 import AppInstallBanner, { isRunningInAndroidApp } from './components/AppInstallBanner';
 import ResetPasswordPage from './components/ResetPasswordPage';
@@ -195,7 +196,7 @@ const GESTE_PLANS = [
     monthlyPrice: 49,
     usersLimit: 'Até 20 usuários',
     includesPrev: null,
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
       'Cadastro completo de Produtos e SKUs',
       'Controle de Estoque Atual (entradas e saídas rápidas)',
@@ -215,7 +216,7 @@ const GESTE_PLANS = [
     monthlyPrice: 89,
     usersLimit: 'Até 40 usuários',
     includesPrev: 'GESTE Base',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
       'CRM completo com Funil de Vendas (Kanban)',
       'Relatórios e Indicadores (Curva ABC e Gráficos mensais)',
@@ -235,7 +236,7 @@ const GESTE_PLANS = [
     monthlyPrice: 149,
     usersLimit: 'Usuários ilimitados',
     includesPrev: 'GESTE Fluxo',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
       'Loja Online própria (GESTE Loja) integrada ao estoque em tempo real',
       'Central de Pedidos Solicitados + Chat interno + Rastreio de entrega',
@@ -256,7 +257,7 @@ const GESTE_PLANS = [
     monthlyPrice: 219,
     usersLimit: 'Usuários ilimitados',
     includesPrev: 'GESTE Impulso',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
       'Loja Online completa com Cupons de Desconto e Ofertas Relâmpago',
       'Checkout Online integrado (PIX e Cartão até 12x) + Recibo por e-mail',
@@ -277,7 +278,7 @@ const GESTE_PLANS = [
     monthlyPrice: 299,
     usersLimit: 'Usuários ilimitados',
     includesPrev: 'GESTE Vitrine',
-    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
+    allowedTabs: ['produtos', 'estoque', 'movimentacoes', 'compras', 'servicos', 'relatorios', 'crm', 'pedidos', 'perfil', 'planos', 'sistema', 'hub'],
     features: [
       'EXCLUSIVO: Aplicativo Android nativo GESTE Gestão (.APK)',
       'EXCLUSIVO: Aplicativo Android nativo GESTE Loja (.APK)',
@@ -557,14 +558,56 @@ function App() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const EMPTY_PRODUCT_FORM = {
+    name: '', sku: '', quantity: 0, location: '', price: 0, category: 'Tecnologia',
+    imageUrl: '', imageUrls: [], freeShipping: false, deliveryDays: 3,
+    allowInstallments: false, maxInstallments: 1, hasInterest: false, interestRate: 0,
+    description: '', specifications: [],
+    includesService: false, serviceName: '', serviceDescription: '', serviceDuration: '',
+    servicePrice: 0, servicePaymentOnSpot: true
+  };
+  const sanitizeSpecifications = (specs) =>
+    (Array.isArray(specs) ? specs : [])
+      .map(s => ({ label: String(s?.label || '').trim(), value: String(s?.value || '').trim() }))
+      .filter(s => s.label && s.value);
+
   const [editItem, setEditItem] = useState(null);
-  const [editFormData, setEditFormData] = useState({ name: '', sku: '', quantity: 0, location: '', price: 0, category: 'Tecnologia', imageUrl: '', imageUrls: [], freeShipping: false, deliveryDays: 3, allowInstallments: false, maxInstallments: 1, hasInterest: false, interestRate: 0 });
+  const [editFormData, setEditFormData] = useState(EMPTY_PRODUCT_FORM);
+  const openEditProductModal = (item) => {
+    setEditItem(item);
+    setEditFormData({
+      ...EMPTY_PRODUCT_FORM,
+      name: item.name || '',
+      sku: item.sku || '',
+      quantity: item.quantity ?? 0,
+      location: item.location || '',
+      price: item.price ?? 0,
+      category: item.category || 'Tecnologia',
+      imageUrl: item.imageUrl || '',
+      imageUrls: item.imageUrls || [],
+      freeShipping: !!item.freeShipping,
+      deliveryDays: item.deliveryDays ?? 3,
+      allowInstallments: !!item.allowInstallments,
+      maxInstallments: item.maxInstallments || 1,
+      hasInterest: !!item.hasInterest,
+      interestRate: item.interestRate || 0,
+      description: item.description || '',
+      specifications: Array.isArray(item.specifications) ? item.specifications.map(s => ({ label: s.label || '', value: s.value || '' })) : [],
+      includesService: !!item.includesService,
+      serviceName: item.serviceName || '',
+      serviceDescription: item.serviceDescription || '',
+      serviceDuration: item.serviceDuration || '',
+      servicePrice: item.servicePrice ?? 0,
+      servicePaymentOnSpot: item.servicePaymentOnSpot !== false,
+    });
+    setIsEditModalOpen(true);
+  };
   const [offerFormData, setOfferFormData] = useState({ itemId: '', offerPrice: 0, hours: 24 });
   const [coupons, setCoupons] = useState([]);
   const [isCouponModalOpen, setIsCouponModalOpen] = useState(false);
   const [newCoupon, setNewCoupon] = useState({ code: '', discount: 10, expireDate: '', minPurchaseValue: 0, usageLimit: '' });
   
-  const [newItem, setNewItem] = useState({ name: '', sku: '', quantity: 0, location: '', price: 0, category: 'Tecnologia', imageUrl: '', imageUrls: [], freeShipping: false, deliveryDays: 3, allowInstallments: false, maxInstallments: 1, hasInterest: false, interestRate: 0 });
+  const [newItem, setNewItem] = useState(EMPTY_PRODUCT_FORM);
   const [skuGenOpen, setSkuGenOpen] = useState(false);
   const [skuGen, setSkuGen] = useState({ chars: 4, sep: '-', name: '', char1: '', char2: '', char3: '' });
 
@@ -901,6 +944,34 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [newExpense, setNewExpense] = useState({ description: '', amount: '', dueDate: '', status: 'Pendente' });
 
+  // Ordens de Serviço (Online Agendadas + Presenciais)
+  const EMPTY_SERVICE_ORDER = {
+    customerName: '',
+    customerPhone: '',
+    customerEmail: '',
+    customerCpf: '',
+    customerAddress: '',
+    selectedProductId: '',
+    productName: '',
+    serviceName: '',
+    serviceDetails: '',
+    scheduledDate: new Date().toISOString().slice(0, 10),
+    scheduledTime: '09:00',
+    totalValue: '',
+    paymentMethod: 'Pagamento na Hora',
+    paymentStatus: 'A Receber na Hora',
+    status: 'Agendada',
+    technician: '',
+    deductStock: false,
+  };
+  const [serviceOrders, setServiceOrders] = useState([]);
+  const [serviceOrderSearch, setServiceOrderSearch] = useState('');
+  const [serviceOrderStatusFilter, setServiceOrderStatusFilter] = useState('TODAS');
+  const [serviceOrderOriginFilter, setServiceOrderOriginFilter] = useState('TODAS');
+  const [isNewServiceOrderModalOpen, setIsNewServiceOrderModalOpen] = useState(false);
+  const [isSavingServiceOrder, setIsSavingServiceOrder] = useState(false);
+  const [newServiceOrder, setNewServiceOrder] = useState(EMPTY_SERVICE_ORDER);
+
   const [devServices, setDevServices] = useState([]);
   const [isDevManagerOpen, setIsDevManagerOpen] = useState(false);
   const [isDevModalOpen, setIsDevModalOpen] = useState(false);
@@ -988,6 +1059,16 @@ Tenha um dia incrível e cheio de alegrias!`);
       setDevServices(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
 
+    const unsubServiceOrders = onSnapshot(
+      query(collection(db, 'service_orders'), where('companyCnpj', '==', activeCnpj)),
+      (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        setServiceOrders(list);
+      },
+      (err) => console.warn('Aviso ao ler service_orders:', err?.code || err)
+    );
+
     const ordersQ = query(collection(db, 'orders'), where('companyCnpj', '==', activeCnpj));
     const unsubOrders = onSnapshot(ordersQ, (snap) => {
       setOrders(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
@@ -1051,6 +1132,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       unsubLojaClientes();
       unsubExpenses();
       unsubDev();
+      unsubServiceOrders();
       unsubOrders();
       unsubPageViews();
     };
@@ -1627,6 +1709,15 @@ Tenha um dia incrível e cheio de alegrias!`);
       id: Date.now().toString(),
       quantity: Number(newItem.quantity),
       price: Number(newItem.price),
+      deliveryDays: Number(newItem.deliveryDays || 3),
+      description: String(newItem.description || '').trim(),
+      specifications: sanitizeSpecifications(newItem.specifications),
+      includesService: !!newItem.includesService,
+      serviceName: newItem.includesService ? String(newItem.serviceName || '').trim() : '',
+      serviceDescription: newItem.includesService ? String(newItem.serviceDescription || '').trim() : '',
+      serviceDuration: newItem.includesService ? String(newItem.serviceDuration || '').trim() : '',
+      servicePrice: newItem.includesService ? Number(newItem.servicePrice || 0) : 0,
+      servicePaymentOnSpot: newItem.includesService ? (newItem.servicePaymentOnSpot !== false) : false,
       lastMovementDate: new Date().toISOString(),
       companyCnpj: currentUser.companyCnpj || currentUser.cnpj || '00.000.000/0001-00'
     };
@@ -1648,12 +1739,12 @@ Tenha um dia incrível e cheio de alegrias!`);
     publishStoreNotification({
       type: 'product',
       title: 'Novo produto na loja!',
-      body: `${item.name} chegou por R$ ${Number(item.price || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Confira agora!`,
+      body: `${item.name} chegou por R$ ${Number(item.price || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${item.includesService ? ` (${item.serviceName || 'Com serviço incluso'})` : ''}. Confira agora!`,
       productId: item.id
     });
 
     setIsModalOpen(false);
-    setNewItem({ name: '', sku: '', quantity: 0, location: '', price: 0, category: 'Tecnologia', imageUrl: '', imageUrls: [], freeShipping: false, deliveryDays: 3, allowInstallments: false, maxInstallments: 1, hasInterest: false, interestRate: 0 });
+    setNewItem(EMPTY_PRODUCT_FORM);
 
   };
 
@@ -1712,6 +1803,154 @@ Tenha um dia incrível e cheio de alegrias!`);
     }
   };
 
+  // Abrir Ordem de Serviço Presencial (salva o cliente automaticamente na base + cria a OS)
+  const handleCreateManualServiceOrder = async (e) => {
+    e.preventDefault();
+    const custName = (newServiceOrder.customerName || '').trim();
+    const custPhone = (newServiceOrder.customerPhone || '').trim();
+    const svcName = (newServiceOrder.serviceName || '').trim();
+    if (!custName || !custPhone || !svcName) {
+      alert('Preencha pelo menos Nome do Cliente, Telefone/WhatsApp e Serviço Ofertado.');
+      return;
+    }
+
+    setIsSavingServiceOrder(true);
+    try {
+      const activeCnpj = currentUser?.companyCnpj || currentUser?.cnpj || '00.000.000/0001-00';
+      const companyDigits = activeCnpj.replace(/\D/g, '');
+      const nowIso = new Date().toISOString();
+      const osId = `OS-${Date.now()}`;
+      const osNumber = `OS-${String(Date.now()).slice(-6)}`;
+      const phoneDigits = custPhone.replace(/\D/g, '');
+      const cleanEmail = (newServiceOrder.customerEmail || '').trim().toLowerCase();
+      const totalNum = Number(newServiceOrder.totalValue || 0);
+
+      // 1) Salva ou atualiza o cliente presencial automaticamente na base da empresa
+      const existingCustomer = customers.find(c =>
+        (cleanEmail && (c.email || '').toLowerCase() === cleanEmail) ||
+        (phoneDigits && String(c.phone || '').replace(/\D/g, '') === phoneDigits)
+      );
+      const customerDocId = existingCustomer?.uid || existingCustomer?.id || `presencial_${phoneDigits || Date.now()}`;
+      const customerPayload = {
+        uid: customerDocId,
+        name: custName,
+        phone: custPhone,
+        email: cleanEmail || existingCustomer?.email || '',
+        cpfMasked: newServiceOrder.customerCpf ? maskCpfDisplay(newServiceOrder.customerCpf) : (existingCustomer?.cpfMasked || ''),
+        address: (newServiceOrder.customerAddress || '').trim() || existingCustomer?.address || '',
+        cnpj: activeCnpj,
+        companyName: currentUser?.company || '',
+        source: existingCustomer?.source || 'presencial_os',
+        updatedAt: nowIso,
+        createdAt: existingCustomer?.createdAt || nowIso,
+      };
+      try {
+        await setDoc(doc(db, 'customers', customerDocId), customerPayload, { merge: true });
+        if (companyDigits) {
+          await setDoc(doc(db, 'lojas', companyDigits, 'clientes', customerDocId), customerPayload, { merge: true });
+        }
+      } catch (custErr) {
+        console.warn('Aviso ao salvar cliente presencial:', custErr?.message || custErr);
+      }
+
+      // 2) Se escolheu produto do catálogo e marcou dar baixa, deduz 1 unidade
+      const selectedItem = newServiceOrder.selectedProductId
+        ? items.find(i => i.id === newServiceOrder.selectedProductId)
+        : null;
+      if (selectedItem && newServiceOrder.deductStock && Number(selectedItem.quantity || 0) > 0) {
+        try {
+          await updateDoc(doc(db, 'items', selectedItem.id), {
+            quantity: Math.max(0, Number(selectedItem.quantity || 0) - 1),
+            sold: Number(selectedItem.sold || 0) + 1,
+            lastMovementDate: nowIso,
+          });
+          await setDoc(doc(db, 'movements', `${Date.now()}_os`), {
+            id: `${Date.now()}_os`,
+            sku: selectedItem.sku,
+            type: 'SAIDA',
+            quantity: 1,
+            date: nowIso,
+            user: currentUser?.name || 'Equipe',
+            reason: `Ordem de Serviço ${osNumber} (${custName})`,
+            companyCnpj: activeCnpj,
+          });
+        } catch (stockErr) {
+          console.warn('Aviso ao dar baixa no estoque pela OS:', stockErr);
+        }
+      }
+
+      // 3) Grava a Ordem de Serviço em service_orders
+      const osDoc = {
+        id: osId,
+        osNumber,
+        companyCnpj: activeCnpj,
+        origin: 'Presencial',
+        status: newServiceOrder.status || 'Agendada',
+        paymentMethod: newServiceOrder.paymentMethod || 'Pagamento na Hora',
+        paymentStatus: newServiceOrder.paymentStatus || 'A Receber na Hora',
+        customerUid: customerDocId,
+        customerName: custName,
+        customerPhone: custPhone,
+        customerEmail: cleanEmail,
+        customerCpf: newServiceOrder.customerCpf ? maskCpfDisplay(newServiceOrder.customerCpf) : '',
+        customerAddress: (newServiceOrder.customerAddress || '').trim(),
+        productId: selectedItem?.id || '',
+        productSku: selectedItem?.sku || '',
+        productName: (newServiceOrder.productName || selectedItem?.name || '').trim() || 'Serviço Avulso',
+        serviceName: svcName,
+        serviceDetails: (newServiceOrder.serviceDetails || '').trim(),
+        scheduledDate: newServiceOrder.scheduledDate || '',
+        scheduledTime: newServiceOrder.scheduledTime || '',
+        totalValue: totalNum,
+        technician: (newServiceOrder.technician || currentUser?.name || '').trim(),
+        salesperson: currentUser?.name || 'Atendimento Presencial',
+        createdBy: currentUser?.email || '',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      await setDoc(doc(db, 'service_orders', osId), osDoc);
+
+      setIsNewServiceOrderModalOpen(false);
+      setNewServiceOrder(EMPTY_SERVICE_ORDER);
+      alert(`Ordem de Serviço ${osNumber} aberta com sucesso! Cliente "${custName}" salvo na base da loja.`);
+    } catch (err) {
+      console.error('Erro ao criar Ordem de Serviço:', err);
+      alert('Não foi possível abrir a Ordem de Serviço agora: ' + (err?.message || 'verifique sua conexão.'));
+    } finally {
+      setIsSavingServiceOrder(false);
+    }
+  };
+
+  const handleUpdateServiceOrderStatus = async (os, nextStatus, nextPaymentStatus = null) => {
+    try {
+      const updates = {
+        status: nextStatus,
+        updatedAt: new Date().toISOString(),
+      };
+      if (nextPaymentStatus) {
+        updates.paymentStatus = nextPaymentStatus;
+        if (nextPaymentStatus === 'Pago') {
+          updates.paidAt = new Date().toISOString();
+        }
+      }
+      await updateDoc(doc(db, 'service_orders', os.id), updates);
+    } catch (err) {
+      console.error('Erro ao atualizar OS:', err);
+      alert('Não foi possível atualizar o status da Ordem de Serviço.');
+    }
+  };
+
+  const handleDeleteServiceOrder = async (osId) => {
+    if (!isAdmin) return alert('Apenas Administradores podem excluir Ordens de Serviço.');
+    if (!window.confirm('Deseja realmente excluir esta Ordem de Serviço?')) return;
+    try {
+      await deleteDoc(doc(db, 'service_orders', osId));
+    } catch (err) {
+      console.error('Erro ao excluir OS:', err);
+      alert('Erro ao excluir Ordem de Serviço.');
+    }
+  };
+
   const handleUpdateDevStatus = async (id, newStatus) => {
     await updateDoc(doc(db, 'devServices', id), { status: newStatus });
   };
@@ -1739,6 +1978,188 @@ Tenha um dia incrível e cheio de alegrias!`);
     await setDoc(doc(db, 'movements', movement.id), movement);
   };
 
+  const QUICK_SPEC_PRESETS = ['Marca', 'Modelo', 'Cor', 'Material', 'Voltagem', 'Dimensões', 'Peso', 'Garantia'];
+  const renderProductSpecsAndServiceFields = (formState, setFormState, prefix) => {
+    const specs = Array.isArray(formState.specifications) ? formState.specifications : [];
+    const addSpecRow = (presetLabel = '') => {
+      setFormState(prev => ({
+        ...prev,
+        specifications: [...(Array.isArray(prev.specifications) ? prev.specifications : []), { label: presetLabel, value: '' }]
+      }));
+    };
+    const updateSpecRow = (index, field, val) => {
+      setFormState(prev => {
+        const list = [...(Array.isArray(prev.specifications) ? prev.specifications : [])];
+        list[index] = { ...list[index], [field]: val };
+        return { ...prev, specifications: list };
+      });
+    };
+    const removeSpecRow = (index) => {
+      setFormState(prev => ({
+        ...prev,
+        specifications: (Array.isArray(prev.specifications) ? prev.specifications : []).filter((_, i) => i !== index)
+      }));
+    };
+
+    return (
+      <>
+        {/* Descrição & Ficha Técnica / Características */}
+        <div style={{ gridColumn: '1 / -1', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', marginTop: '0.25rem', marginBottom: '0.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem' }}>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>Características &amp; Ficha Técnica</div>
+              <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Aparece organizada como tabela técnica na página do produto na loja virtual.</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => addSpecRow('')}
+              style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#0f172a', borderRadius: '8px', padding: '0.38rem 0.75rem', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+            >
+              + Adicionar característica
+            </button>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+            <label style={{ fontSize: '0.78rem' }}>Descrição resumida (opcional)</label>
+            <textarea
+              rows={2}
+              placeholder="Descreva diferenciais, uso recomendado ou observações importantes do produto..."
+              value={formState.description || ''}
+              onChange={e => setFormState(prev => ({ ...prev, description: e.target.value }))}
+              style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.84rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.65rem' }}>
+            {QUICK_SPEC_PRESETS.map(preset => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => addSpecRow(preset)}
+                style={{ fontSize: '0.71rem', fontWeight: 700, background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '999px', padding: '0.2rem 0.6rem', cursor: 'pointer' }}
+              >
+                + {preset}
+              </button>
+            ))}
+          </div>
+
+          {specs.length === 0 ? (
+            <div style={{ fontSize: '0.77rem', color: '#64748b', background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '8px', padding: '0.65rem 0.8rem', textAlign: 'center' }}>
+              Nenhuma característica adicionada ainda. Clique nos atalhos acima ou em "+ Adicionar característica".
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {specs.map((spec, idx) => (
+                <div key={`${prefix}-spec-${idx}`} style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr auto', gap: '0.45rem', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    placeholder="Ex: Voltagem"
+                    value={spec.label}
+                    onChange={e => updateSpecRow(idx, 'label', e.target.value)}
+                    style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.82rem' }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Ex: Bivolt 110/220V"
+                    value={spec.value}
+                    onChange={e => updateSpecRow(idx, 'value', e.target.value)}
+                    style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.82rem' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeSpecRow(idx)}
+                    title="Remover característica"
+                    style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: '8px', padding: '0.45rem 0.65rem', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Serviço Acompanhado & Agendamento (Pagamento na Hora) */}
+        <div style={{ gridColumn: '1 / -1', background: formState.includesService ? '#eff6ff' : '#f8fafc', border: `1px solid ${formState.includesService ? '#93c5fd' : '#e2e8f0'}`, borderRadius: '12px', padding: '1rem', marginBottom: '0.5rem' }}>
+          <label htmlFor={`${prefix}-includes-service`} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', margin: 0 }}>
+            <input
+              id={`${prefix}-includes-service`}
+              type="checkbox"
+              checked={!!formState.includesService}
+              onChange={e => setFormState(prev => ({
+                ...prev,
+                includesService: e.target.checked,
+                servicePaymentOnSpot: e.target.checked ? (prev.servicePaymentOnSpot !== false) : false
+              }))}
+              style={{ width: '18px', height: '18px', accentColor: '#2563eb' }}
+            />
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>Este produto acompanha um Serviço?</div>
+              <div style={{ fontSize: '0.75rem', color: '#475569' }}>Ao comprar na loja virtual, abre uma <strong>Ordem de Serviço</strong> agendada automaticamente com pagamento feito na hora do atendimento.</div>
+            </div>
+          </label>
+
+          {formState.includesService && (
+            <div style={{ marginTop: '0.85rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label style={{ fontSize: '0.78rem' }}>Nome do Serviço *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Instalação Residencial / Montagem"
+                  value={formState.serviceName || ''}
+                  onChange={e => setFormState(prev => ({ ...prev, serviceName: e.target.value }))}
+                  style={{ background: '#ffffff' }}
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label style={{ fontSize: '0.78rem' }}>Duração Estimada</label>
+                <input
+                  type="text"
+                  placeholder="Ex: 1h30 / Mesmo dia"
+                  value={formState.serviceDuration || ''}
+                  onChange={e => setFormState(prev => ({ ...prev, serviceDuration: e.target.value }))}
+                  style={{ background: '#ffffff' }}
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label style={{ fontSize: '0.78rem' }}>Valor Adicional do Serviço (R$ — 0 se incluso)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={formState.servicePrice ?? 0}
+                  onChange={e => setFormState(prev => ({ ...prev, servicePrice: e.target.value }))}
+                  style={{ background: '#ffffff' }}
+                />
+              </div>
+              <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                <label style={{ fontSize: '0.78rem' }}>O que está incluso no serviço (detalhamento)</label>
+                <textarea
+                  rows={2}
+                  placeholder="Ex: Visita técnica, instalação completa, testes e garantia de 90 dias do serviço."
+                  value={formState.serviceDescription || ''}
+                  onChange={e => setFormState(prev => ({ ...prev, serviceDescription: e.target.value }))}
+                  style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.84rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
+                />
+              </div>
+              <label htmlFor={`${prefix}-service-onspot`} style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', fontWeight: 700, color: '#1e40af', cursor: 'pointer', margin: 0 }}>
+                <input
+                  id={`${prefix}-service-onspot`}
+                  type="checkbox"
+                  checked={formState.servicePaymentOnSpot !== false}
+                  onChange={e => setFormState(prev => ({ ...prev, servicePaymentOnSpot: e.target.checked }))}
+                  style={{ width: '16px', height: '16px', accentColor: '#2563eb' }}
+                />
+                Pagamento feito na hora (agendamento sem cobrança online antecipada)
+              </label>
+            </div>
+          )}
+        </div>
+      </>
+    );
+  };
+
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     if (!editItem) return;
@@ -1755,7 +2176,15 @@ Tenha um dia incrível e cheio de alegrias!`);
       ...editFormData,
       price: Number(editFormData.price),
       quantity: Number(editFormData.quantity),
-      deliveryDays: Number(editFormData.deliveryDays || 3)
+      deliveryDays: Number(editFormData.deliveryDays || 3),
+      description: String(editFormData.description || '').trim(),
+      specifications: sanitizeSpecifications(editFormData.specifications),
+      includesService: !!editFormData.includesService,
+      serviceName: editFormData.includesService ? String(editFormData.serviceName || '').trim() : '',
+      serviceDescription: editFormData.includesService ? String(editFormData.serviceDescription || '').trim() : '',
+      serviceDuration: editFormData.includesService ? String(editFormData.serviceDuration || '').trim() : '',
+      servicePrice: editFormData.includesService ? Number(editFormData.servicePrice || 0) : 0,
+      servicePaymentOnSpot: editFormData.includesService ? (editFormData.servicePaymentOnSpot !== false) : false,
     };
     
     await setDoc(doc(db, 'items', editItem.id), updatedItem);
@@ -3552,6 +3981,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     );
   }
 
+  const pendingServiceOrdersCount = serviceOrders.filter(os => os.status === 'Agendada' || os.status === 'Em Execução').length;
   const navTabs = [
     { id: 'produtos', title: 'Produtos', subtitle: 'Catálogo de produtos', Icon: IconPackage },
     { id: 'estoque', title: 'Estoque Atual', subtitle: 'Visão geral', Icon: IconLayoutGrid },
@@ -3560,6 +3990,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     { id: 'compras', title: 'Compras', subtitle: 'Reposição de estoque', Icon: IconShoppingBag },
     { id: 'crm', title: 'Vendas', subtitle: 'Gestão de vendas', Icon: IconBadgeDollar },
     { id: 'pedidos', title: 'Pedidos Solicitados', subtitle: 'Pedidos abertos', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
+    { id: 'servicos', title: 'Ordens de Serviço', subtitle: 'Agendamentos e presencial', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
     { id: 'sistema', title: 'Sistema', subtitle: 'Configurações gerais', Icon: IconSettings },
   ];
   const activeTabInfo = activeTab === 'hub'
@@ -4901,6 +5332,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 { id: 'relatorios', title: 'Relatórios', sub: 'Curva ABC e giro', Icon: IconTrendingUp },
                 { id: 'compras', title: 'Compras', sub: 'Fornecedores', Icon: IconShoppingBag },
                 { id: 'pedidos', title: 'Pedidos', sub: 'Vitrine online', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
+                { id: 'servicos', title: 'Ordens de Serviço', sub: 'Agendamentos / OS', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
                 { id: 'planos', title: 'Planos', sub: currentPlanObj.name.replace('GESTE ', ''), Icon: IconSparkles },
                 { id: 'sistema', title: 'Sistema', sub: 'Busca e registros', Icon: IconSettings },
               ].map(({ id, title, sub, Icon, hasBadge }) => (
@@ -5058,6 +5490,273 @@ Tenha um dia incrível e cheio de alegrias!`);
           </>
         )}
 
+        {activeTab === 'servicos' && (() => {
+          const q = serviceOrderSearch.trim().toLowerCase();
+          const filteredOs = serviceOrders.filter(os => {
+            if (serviceOrderStatusFilter !== 'TODAS' && (os.status || 'Agendada') !== serviceOrderStatusFilter) return false;
+            if (serviceOrderOriginFilter !== 'TODAS' && (os.origin || 'Presencial') !== serviceOrderOriginFilter) return false;
+            if (!q) return true;
+            return (
+              String(os.osNumber || '').toLowerCase().includes(q) ||
+              String(os.customerName || '').toLowerCase().includes(q) ||
+              String(os.customerPhone || '').toLowerCase().includes(q) ||
+              String(os.productName || '').toLowerCase().includes(q) ||
+              String(os.serviceName || '').toLowerCase().includes(q)
+            );
+          });
+
+          const countAgendadas = serviceOrders.filter(o => o.status === 'Agendada').length;
+          const countExecucao = serviceOrders.filter(o => o.status === 'Em Execução').length;
+          const countConcluidas = serviceOrders.filter(o => o.status === 'Concluída').length;
+          const totalAReceber = serviceOrders
+            .filter(o => o.status !== 'Cancelada' && o.paymentStatus !== 'Pago')
+            .reduce((sum, o) => sum + Number(o.totalValue || 0), 0);
+
+          const getStatusStyle = (st) => {
+            if (st === 'Concluída') return { bg: '#dcfce7', color: '#166534', border: '#bbf7d0' };
+            if (st === 'Em Execução') return { bg: '#dbeafe', color: '#1d4ed8', border: '#bfdbfe' };
+            if (st === 'Cancelada') return { bg: '#fee2e2', color: '#b91c1c', border: '#fecaca' };
+            return { bg: '#fef3c7', color: '#92400e', border: '#fde68a' };
+          };
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <div className="toolbar glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+                <div>
+                  <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.3rem' }}>Ordens de Serviço &amp; Agendamentos</h2>
+                  <p style={{ margin: '0.25rem 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    Gerencie agendamentos vindos da loja online (pagamento na hora) e abra novas Ordens de Serviço presenciais salvando o cliente na hora.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    setNewServiceOrder({ ...EMPTY_SERVICE_ORDER, technician: currentUser?.name || '' });
+                    setIsNewServiceOrderModalOpen(true);
+                  }}
+                  style={{ padding: '0.7rem 1.25rem', borderRadius: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
+                >
+                  <IconWrench size={16} /> + Nova OS Presencial
+                </button>
+              </div>
+
+              {/* KPIs das Ordens de Serviço */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.9rem' }}>
+                <div className="glass-panel" style={{ padding: '1rem 1.2rem', borderRadius: '14px', borderLeft: '4px solid #f59e0b' }}>
+                  <div style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 700 }}>Agendadas / Abertas</div>
+                  <div style={{ fontSize: '1.55rem', fontWeight: 900, color: '#0f172a', marginTop: '0.2rem' }}>{countAgendadas}</div>
+                </div>
+                <div className="glass-panel" style={{ padding: '1rem 1.2rem', borderRadius: '14px', borderLeft: '4px solid #2563eb' }}>
+                  <div style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 700 }}>Em Execução</div>
+                  <div style={{ fontSize: '1.55rem', fontWeight: 900, color: '#1d4ed8', marginTop: '0.2rem' }}>{countExecucao}</div>
+                </div>
+                <div className="glass-panel" style={{ padding: '1rem 1.2rem', borderRadius: '14px', borderLeft: '4px solid #16a34a' }}>
+                  <div style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 700 }}>Concluídas</div>
+                  <div style={{ fontSize: '1.55rem', fontWeight: 900, color: '#15803d', marginTop: '0.2rem' }}>{countConcluidas}</div>
+                </div>
+                <div className="glass-panel" style={{ padding: '1rem 1.2rem', borderRadius: '14px', borderLeft: '4px solid #f97316' }}>
+                  <div style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 700 }}>A Receber na Hora</div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#c2410c', marginTop: '0.2rem' }}>
+                    R$ {totalAReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Busca e Filtros */}
+              <div className="glass-panel" style={{ padding: '1rem 1.25rem', borderRadius: '14px', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
+                <input
+                  type="text"
+                  placeholder="Buscar por nº da OS, cliente, telefone, produto ou serviço..."
+                  value={serviceOrderSearch}
+                  onChange={e => setServiceOrderSearch(e.target.value)}
+                  style={{ flex: '1 1 240px', padding: '0.6rem 0.9rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.86rem' }}
+                />
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  {['TODAS', 'Agendada', 'Em Execução', 'Concluída', 'Cancelada'].map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setServiceOrderStatusFilter(st)}
+                      style={{
+                        padding: '0.4rem 0.75rem',
+                        borderRadius: '999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: serviceOrderStatusFilter === st ? '1px solid #f97316' : '1px solid #cbd5e1',
+                        background: serviceOrderStatusFilter === st ? '#fff7ed' : '#ffffff',
+                        color: serviceOrderStatusFilter === st ? '#c2410c' : '#475569'
+                      }}
+                    >
+                      {st === 'TODAS' ? 'Todos Status' : st}
+                    </button>
+                  ))}
+                  {['TODAS', 'Loja Online', 'Presencial'].map(orig => (
+                    <button
+                      key={`orig-${orig}`}
+                      type="button"
+                      onClick={() => setServiceOrderOriginFilter(orig)}
+                      style={{
+                        padding: '0.4rem 0.75rem',
+                        borderRadius: '999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: serviceOrderOriginFilter === orig ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                        background: serviceOrderOriginFilter === orig ? '#eff6ff' : '#ffffff',
+                        color: serviceOrderOriginFilter === orig ? '#1d4ed8' : '#475569'
+                      }}
+                    >
+                      {orig === 'TODAS' ? 'Todas Origens' : orig}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Lista de Ordens de Serviço */}
+              {filteredOs.length === 0 ? (
+                <div className="glass-panel" style={{ padding: '2.75rem 1.5rem', borderRadius: '16px', textAlign: 'center', color: '#64748b' }}>
+                  <div style={{ fontWeight: 800, fontSize: '1rem', color: '#0f172a', marginBottom: '0.35rem' }}>
+                    Nenhuma Ordem de Serviço encontrada
+                  </div>
+                  <div style={{ fontSize: '0.84rem', marginBottom: '1rem' }}>
+                    Agendamentos feitos em produtos com serviço na loja virtual aparecem aqui automaticamente, ou clique abaixo para abrir uma OS presencial.
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => {
+                      setNewServiceOrder({ ...EMPTY_SERVICE_ORDER, technician: currentUser?.name || '' });
+                      setIsNewServiceOrderModalOpen(true);
+                    }}
+                  >
+                    + Abrir Primeira OS Presencial
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: '1rem' }}>
+                  {filteredOs.map(os => {
+                    const stStyle = getStatusStyle(os.status || 'Agendada');
+                    const phoneDigits = String(os.customerPhone || '').replace(/\D/g, '');
+                    const schedLabel = os.scheduledDate
+                      ? `${os.scheduledDate.split('-').reverse().join('/')}${os.scheduledTime ? ` às ${os.scheduledTime}` : ''}`
+                      : (os.scheduledTime || 'A combinar');
+                    const isPaid = os.paymentStatus === 'Pago';
+                    return (
+                      <div key={os.id} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '0.75rem', borderTop: `4px solid ${stStyle.color}` }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <span style={{ fontWeight: 900, fontSize: '0.92rem', color: '#0f172a' }}>{os.osNumber || `OS-${String(os.id).slice(-6)}`}</span>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '0.16rem 0.5rem', borderRadius: '999px', background: os.origin === 'Loja Online' ? '#eff6ff' : '#f3e8ff', color: os.origin === 'Loja Online' ? '#1d4ed8' : '#7e22ce' }}>
+                              {os.origin || 'Presencial'}
+                            </span>
+                          </div>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '0.2rem 0.6rem', borderRadius: '999px', background: stStyle.bg, color: stStyle.color, border: `1px solid ${stStyle.border}` }}>
+                            {os.status || 'Agendada'}
+                          </span>
+                        </div>
+
+                        <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '0.75rem', border: '1px solid #e2e8f0' }}>
+                          <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>{os.customerName || 'Cliente'}</div>
+                          <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '0.2rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                            {os.customerPhone && <span>Tel: <strong>{os.customerPhone}</strong></span>}
+                            {os.customerEmail && <span>· {os.customerEmail}</span>}
+                          </div>
+                          {os.customerAddress && (
+                            <div style={{ fontSize: '0.77rem', color: '#64748b', marginTop: '0.25rem' }}>Endereço: {os.customerAddress}</div>
+                          )}
+                        </div>
+
+                        <div style={{ fontSize: '0.84rem', color: '#334155', lineHeight: 1.5 }}>
+                          <div><strong>Serviço:</strong> {os.serviceName || 'Serviço Técnico'}</div>
+                          {os.productName && <div><strong>Produto/Item:</strong> {os.productName}</div>}
+                          <div><strong>Agendamento:</strong> <span style={{ color: '#c2410c', fontWeight: 700 }}>{schedLabel}</span></div>
+                          {os.serviceDetails && (
+                            <div style={{ marginTop: '0.3rem', fontSize: '0.78rem', color: '#475569', background: '#fff7ed', padding: '0.45rem 0.65rem', borderRadius: '8px', border: '1px solid #fed7aa' }}>
+                              {os.serviceDetails}
+                            </div>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.55rem', borderTop: '1px solid #e2e8f0', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <div>
+                            <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{os.paymentMethod || 'Pagamento na Hora'}</div>
+                            <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a' }}>
+                              R$ {Number(os.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                          </div>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '0.22rem 0.6rem', borderRadius: '999px', background: isPaid ? '#dcfce7' : '#ffedd5', color: isPaid ? '#166534' : '#c2410c' }}>
+                            {os.paymentStatus || 'A Receber na Hora'}
+                          </span>
+                        </div>
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: 'auto' }}>
+                          {os.status === 'Agendada' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateServiceOrderStatus(os, 'Em Execução')}
+                              style={{ flex: 1, padding: '0.48rem 0.65rem', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#ffffff', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              Iniciar Execução
+                            </button>
+                          )}
+                          {(os.status === 'Agendada' || os.status === 'Em Execução') && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateServiceOrderStatus(os, 'Concluída', 'Pago')}
+                              style={{ flex: 1, padding: '0.48rem 0.65rem', borderRadius: '8px', border: 'none', background: '#16a34a', color: '#ffffff', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              Concluir &amp; Receber
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => exportServiceOrderPdf(os, currentUser?.company || 'GESTE', currentUser?.companyCnpj || '')}
+                            style={{ padding: '0.48rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            PDF OS
+                          </button>
+                          {phoneDigits.length >= 10 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const msg = encodeURIComponent(`Olá ${os.customerName}! Confirmando sua Ordem de Serviço ${os.osNumber} (${os.serviceName}) na ${currentUser?.company || 'nossa loja'} para ${schedLabel}.`);
+                                window.open(`https://wa.me/55${phoneDigits}?text=${msg}`, '_blank');
+                              }}
+                              style={{ padding: '0.48rem 0.7rem', borderRadius: '8px', border: '1px solid #86efac', background: '#f0fdf4', color: '#15803d', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              WhatsApp
+                            </button>
+                          )}
+                          {os.status !== 'Cancelada' && os.status !== 'Concluída' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateServiceOrderStatus(os, 'Cancelada')}
+                              style={{ padding: '0.48rem 0.65rem', borderRadius: '8px', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              Cancelar
+                            </button>
+                          )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteServiceOrder(os.id)}
+                              style={{ padding: '0.48rem 0.6rem', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#64748b', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              Excluir
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         {activeTab === 'produtos' && (
           <>
             <div className="toolbar glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderRadius: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -5095,6 +5794,18 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <h3 style={{ margin: '0.25rem 0', color: 'var(--text-primary)', fontSize: '1.1rem' }}>{item.name}</h3>
                       <div style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'var(--primary-color)' }}>R$ {Number(item.price).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>{item.sold || 0} vendidos</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.45rem' }}>
+                        {Array.isArray(item.specifications) && item.specifications.length > 0 && (
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, background: '#f1f5f9', color: '#334155', padding: '0.18rem 0.5rem', borderRadius: '999px', border: '1px solid #cbd5e1' }}>
+                            Ficha técnica ({item.specifications.length})
+                          </span>
+                        )}
+                        {item.includesService && (
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, background: '#eff6ff', color: '#1d4ed8', padding: '0.18rem 0.5rem', borderRadius: '999px', border: '1px solid #bfdbfe' }}>
+                            Com Serviço{item.serviceName ? `: ${item.serviceName}` : ''}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid var(--glass-border)' }}>
                       <div>
@@ -5107,13 +5818,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <button 
                         className="btn-secondary" 
                         style={{ flex: 1, justifyContent: 'center', fontSize: '0.85rem' }}
-                        onClick={() => { 
-                          setEditItem(item); 
-                          setEditFormData({
-                            name: item.name, sku: item.sku, quantity: item.quantity, location: item.location || '', price: item.price, category: item.category || 'Tecnologia', imageUrl: item.imageUrl || '', imageUrls: item.imageUrls || [], freeShipping: item.freeShipping || false, deliveryDays: item.deliveryDays || 3, allowInstallments: item.allowInstallments || false, maxInstallments: item.maxInstallments || 1, hasInterest: item.hasInterest || false, interestRate: item.interestRate || 0
-                          });
-                          setIsEditModalOpen(true); 
-                        }}
+                        onClick={() => openEditProductModal(item)}
                       >
                         Editar
                       </button>
@@ -5208,13 +5913,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <button className="btn-icon" onClick={() => handleUpdateQuantity(item.id, -1)} title="Saída (Remover)" disabled={item.quantity <= 0}>
                         -
                       </button>
-                      <button className="btn-icon" onClick={() => { 
-                        setEditItem(item); 
-                        setEditFormData({
-                          name: item.name, sku: item.sku, quantity: item.quantity, location: item.location || '', price: item.price, category: item.category || 'Tecnologia', imageUrl: item.imageUrl || '', imageUrls: item.imageUrls || [], freeShipping: item.freeShipping || false, deliveryDays: item.deliveryDays || 3, allowInstallments: item.allowInstallments || false, maxInstallments: item.maxInstallments || 1, hasInterest: item.hasInterest || false, interestRate: item.interestRate || 0
-                        });
-                        setIsEditModalOpen(true); 
-                      }} title="Ajuste Geral">
+                      <button className="btn-icon" onClick={() => openEditProductModal(item)} title="Ajuste Geral">
                         <IconSliders size={15} />
                       </button>
                       {item.isOffer && (
@@ -5317,13 +6016,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                     <button
                       type="button"
                       className="mobile-card-edit-btn"
-                      onClick={() => {
-                        setEditItem(item);
-                        setEditFormData({
-                          name: item.name, sku: item.sku, quantity: item.quantity, location: item.location || '', price: item.price, category: item.category || 'Tecnologia', imageUrl: item.imageUrl || '', imageUrls: item.imageUrls || [], freeShipping: item.freeShipping || false, deliveryDays: item.deliveryDays || 3, allowInstallments: item.allowInstallments || false, maxInstallments: item.maxInstallments || 1, hasInterest: item.hasInterest || false, interestRate: item.interestRate || 0
-                        });
-                        setIsEditModalOpen(true);
-                      }}
+                      onClick={() => openEditProductModal(item)}
                     >
                       <IconSliders size={14} /> Editar
                     </button>
@@ -7647,6 +8340,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   onChange={e => setNewItem({...newItem, deliveryDays: e.target.value})}
                 />
               </div>
+              {renderProductSpecsAndServiceFields(newItem, setNewItem, 'new')}
               <div className="form-actions">
                 <button type="button" className="btn-secondary" onClick={() => setIsModalOpen(false)}>Cancelar</button>
                 <button type="submit" className="btn-primary">Salvar Produto</button>
@@ -7832,6 +8526,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                   />
                 </div>
               </div>
+
+              {renderProductSpecsAndServiceFields(editFormData, setEditFormData, 'edit')}
               
               <div className="form-actions" style={{ gridColumn: '1 / -1', marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <button type="button" style={{ background: 'var(--danger)', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem 1.5rem', cursor: 'pointer', fontWeight: 'bold' }} onClick={async () => {
@@ -7846,6 +8542,258 @@ Tenha um dia incrível e cheio de alegrias!`);
                   <button type="button" className="btn-secondary" onClick={() => { setIsEditModalOpen(false); setEditItem(null); }}>Cancelar</button>
                   <button type="submit" className="btn-primary">Salvar Alterações</button>
                 </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Nova Ordem de Serviço Presencial (salva cliente na hora) */}
+      {isNewServiceOrderModalOpen && (
+        <div className="modal-overlay">
+          <div className="modal-content glass-panel" style={{ maxWidth: '640px', maxHeight: '92vh', overflowY: 'auto' }}>
+            <div className="modal-header">
+              <h2>Nova Ordem de Serviço (Presencial)</h2>
+              <button className="close-btn" onClick={() => setIsNewServiceOrderModalOpen(false)}>×</button>
+            </div>
+            <p style={{ margin: '0 0 1rem 0', fontSize: '0.82rem', color: '#64748b' }}>
+              Preencha os dados do cliente e o serviço ofertado. O cliente é salvo automaticamente na base da loja no momento em que a OS é aberta.
+            </p>
+            <form onSubmit={handleCreateManualServiceOrder} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {/* Parte 1: Dados do Cliente */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.95rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.7rem' }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>1. Dados do Cliente</div>
+                  {customers.length > 0 && (
+                    <select
+                      defaultValue=""
+                      onChange={e => {
+                        const found = customers.find(c => (c.uid || c.id) === e.target.value);
+                        if (found) {
+                          setNewServiceOrder(prev => ({
+                            ...prev,
+                            customerName: found.name || prev.customerName,
+                            customerPhone: found.phone || prev.customerPhone,
+                            customerEmail: found.email || prev.customerEmail,
+                            customerCpf: found.cpfMasked || found.cpf || prev.customerCpf,
+                            customerAddress: found.address || prev.customerAddress,
+                          }));
+                        }
+                      }}
+                      style={{ padding: '0.35rem 0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.76rem', maxWidth: '230px' }}
+                    >
+                      <option value="">Puxar cliente já cadastrado...</option>
+                      {customers.map(c => (
+                        <option key={c.uid || c.id} value={c.uid || c.id}>{c.name || c.email} {c.phone ? `(${c.phone})` : ''}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.7rem' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Nome do Cliente *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Maria Oliveira"
+                      value={newServiceOrder.customerName}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, customerName: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Telefone / WhatsApp *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="(00) 90000-0000"
+                      value={newServiceOrder.customerPhone}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, customerPhone: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>E-mail (opcional)</label>
+                    <input
+                      type="email"
+                      placeholder="cliente@email.com"
+                      value={newServiceOrder.customerEmail}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, customerEmail: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>CPF / Documento (opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="000.000.000-00"
+                      value={newServiceOrder.customerCpf}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, customerCpf: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Endereço / Local do Atendimento (opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="Rua, número, bairro, cidade"
+                      value={newServiceOrder.customerAddress}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, customerAddress: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Parte 2: Produto Vendido & Serviço Ofertado */}
+              <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.95rem' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a', marginBottom: '0.7rem' }}>2. Produto Vendido &amp; Serviço Ofertado</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.7rem' }}>
+                  <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Vincular produto do catálogo (opcional)</label>
+                    <select
+                      value={newServiceOrder.selectedProductId}
+                      onChange={e => {
+                        const prodId = e.target.value;
+                        const prod = items.find(i => i.id === prodId);
+                        if (prod) {
+                          const totalCalc = Number(prod.price || 0) + (prod.includesService ? Number(prod.servicePrice || 0) : 0);
+                          setNewServiceOrder(prev => ({
+                            ...prev,
+                            selectedProductId: prodId,
+                            productName: prod.name || '',
+                            serviceName: prod.serviceName || prev.serviceName || 'Instalação / Serviço Técnico',
+                            serviceDetails: prod.serviceDescription || prev.serviceDetails,
+                            totalValue: totalCalc > 0 ? String(totalCalc) : prev.totalValue,
+                            deductStock: true,
+                          }));
+                        } else {
+                          setNewServiceOrder(prev => ({ ...prev, selectedProductId: '', deductStock: false }));
+                        }
+                      }}
+                      style={{ background: '#ffffff', width: '100%', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                    >
+                      <option value="">Sem produto do estoque (ou digite livremente abaixo)</option>
+                      {items.map(it => (
+                        <option key={it.id} value={it.id}>
+                          {it.name} — R$ {Number(it.price || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}{it.includesService ? ` (${it.serviceName || 'Com Serviço'})` : ''} (Est: {it.quantity})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>O que está sendo vendido / Item</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Ar-condicionado 12000 BTU"
+                      value={newServiceOrder.productName}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, productName: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Serviço Ofertado *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Instalação completa / Manutenção"
+                      value={newServiceOrder.serviceName}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, serviceName: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Data do Agendamento</label>
+                    <input
+                      type="date"
+                      value={newServiceOrder.scheduledDate}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, scheduledDate: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Horário</label>
+                    <input
+                      type="time"
+                      value={newServiceOrder.scheduledTime}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, scheduledTime: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Valor Total (R$)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0,00"
+                      value={newServiceOrder.totalValue}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, totalValue: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Pagamento</label>
+                    <select
+                      value={newServiceOrder.paymentStatus}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, paymentStatus: e.target.value }))}
+                      style={{ background: '#ffffff', width: '100%', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                    >
+                      <option value="A Receber na Hora">Pagar na Hora do Serviço</option>
+                      <option value="Pago">Já Pago no Balcão</option>
+                    </select>
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Técnico / Responsável</label>
+                    <input
+                      type="text"
+                      placeholder="Nome do responsável"
+                      value={newServiceOrder.technician}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, technician: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Status Inicial</label>
+                    <select
+                      value={newServiceOrder.status}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, status: e.target.value }))}
+                      style={{ background: '#ffffff', width: '100%', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                    >
+                      <option value="Agendada">Agendada</option>
+                      <option value="Em Execução">Em Execução</option>
+                      <option value="Concluída">Concluída</option>
+                    </select>
+                  </div>
+                  <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Detalhamento / Observações do Serviço</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Descreva detalhes técnicos, peças incluídas, defeito relatado ou observações..."
+                      value={newServiceOrder.serviceDetails}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, serviceDetails: e.target.value }))}
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.84rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  {newServiceOrder.selectedProductId && (
+                    <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', fontWeight: 700, color: '#9a3412', cursor: 'pointer', margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={!!newServiceOrder.deductStock}
+                        onChange={e => setNewServiceOrder(prev => ({ ...prev, deductStock: e.target.checked }))}
+                        style={{ width: '16px', height: '16px' }}
+                      />
+                      Dar baixa automática de 1 unidade deste produto no estoque
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+                <button type="button" className="btn-secondary" onClick={() => setIsNewServiceOrderModalOpen(false)}>Cancelar</button>
+                <button type="submit" className="btn-primary" disabled={isSavingServiceOrder}>
+                  {isSavingServiceOrder ? 'Abrindo OS...' : 'Abrir Ordem de Serviço'}
+                </button>
               </div>
             </form>
           </div>
