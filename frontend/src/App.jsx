@@ -890,6 +890,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     customerName: '',
     customerPhone: '',
     customerEmail: '',
+    customerPassword: '',
     customerCpf: '',
     customerAddress: '',
     selectedProductId: '',
@@ -1790,15 +1791,60 @@ Tenha um dia incrível e cheio de alegrias!`);
       const osId = `OS-${Date.now()}`;
       const osNumber = `OS-${String(Date.now()).slice(-6)}`;
       const phoneDigits = custPhone.replace(/\D/g, '');
+      // 1) Se informou E-mail + Senha, cria a conta real do cliente no portal da loja (Firebase Auth + Cofre AES-256)
       const cleanEmail = (newServiceOrder.customerEmail || '').trim().toLowerCase();
-      const totalNum = Number(newServiceOrder.totalValue || 0);
+      const cleanCustPass = (newServiceOrder.customerPassword || '').trim();
+      let portalAccountCreated = false;
+      let portalAccountUid = '';
 
-      // 1) Salva ou atualiza o cliente presencial automaticamente na base da empresa
+      if (cleanEmail && cleanCustPass) {
+        if (cleanCustPass.length < 6) {
+          alert('A senha escolhida pelo cliente para acessar o portal precisa ter no mínimo 6 caracteres.');
+          setIsSavingServiceOrder(false);
+          return;
+        }
+        try {
+          const fbUser = auth.currentUser;
+          if (fbUser) {
+            const idToken = await fbUser.getIdToken(true);
+            const accRes = await fetch('https://geste.app.br/api/admin/create-customer-account', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${idToken}`,
+              },
+              body: JSON.stringify({
+                name: custName,
+                email: cleanEmail,
+                password: cleanCustPass,
+                phone: custPhone,
+                cpf: newServiceOrder.customerCpf || '',
+                address: (newServiceOrder.customerAddress || '').trim(),
+                companyCnpj: activeCnpj,
+                companyName: currentUser?.company || '',
+              }),
+            });
+            const accData = await accRes.json().catch(() => ({}));
+            if (accRes.ok && accData.ok && accData.uid) {
+              portalAccountUid = accData.uid;
+              portalAccountCreated = true;
+            } else {
+              alert('Aviso ao criar acesso do cliente: ' + (accData.error || 'verifique os dados e tente novamente.'));
+              setIsSavingServiceOrder(false);
+              return;
+            }
+          }
+        } catch (accErr) {
+          console.warn('Aviso ao criar conta do cliente presencial:', accErr);
+        }
+      }
+
+      // Salva ou atualiza o cliente presencial automaticamente na base da empresa
       const existingCustomer = customers.find(c =>
         (cleanEmail && (c.email || '').toLowerCase() === cleanEmail) ||
         (phoneDigits && String(c.phone || '').replace(/\D/g, '') === phoneDigits)
       );
-      const customerDocId = existingCustomer?.uid || existingCustomer?.id || `presencial_${phoneDigits || Date.now()}`;
+      const customerDocId = portalAccountUid || existingCustomer?.uid || existingCustomer?.id || `presencial_${phoneDigits || Date.now()}`;
       const customerPayload = {
         uid: customerDocId,
         name: custName,
@@ -1812,13 +1858,15 @@ Tenha um dia incrível e cheio de alegrias!`);
         updatedAt: nowIso,
         createdAt: existingCustomer?.createdAt || nowIso,
       };
-      try {
-        await setDoc(doc(db, 'customers', customerDocId), customerPayload, { merge: true });
-        if (companyDigits) {
-          await setDoc(doc(db, 'lojas', companyDigits, 'clientes', customerDocId), customerPayload, { merge: true });
+      if (!portalAccountCreated) {
+        try {
+          await setDoc(doc(db, 'customers', customerDocId), customerPayload, { merge: true });
+          if (companyDigits) {
+            await setDoc(doc(db, 'lojas', companyDigits, 'clientes', customerDocId), customerPayload, { merge: true });
+          }
+        } catch (custErr) {
+          console.warn('Aviso ao salvar cliente presencial:', custErr?.message || custErr);
         }
-      } catch (custErr) {
-        console.warn('Aviso ao salvar cliente presencial:', custErr?.message || custErr);
       }
 
       // 2) Se escolheu produto do catálogo e marcou dar baixa, deduz 1 unidade
@@ -1848,6 +1896,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       }
 
       // 3) Grava a Ordem de Serviço em service_orders
+      const totalNum = Number(newServiceOrder.totalValue || 0);
       const osDoc = {
         id: osId,
         osNumber,
@@ -1880,7 +1929,11 @@ Tenha um dia incrível e cheio de alegrias!`);
 
       setIsNewServiceOrderModalOpen(false);
       setNewServiceOrder(EMPTY_SERVICE_ORDER);
-      alert(`Ordem de Serviço ${osNumber} aberta com sucesso! Cliente "${custName}" salvo na base da loja.`);
+      alert(
+        portalAccountCreated
+          ? `Ordem de Serviço ${osNumber} aberta com sucesso!\n\nConta de acesso criada para "${custName}" (${cleanEmail}) — o cliente já pode entrar no portal da loja (${effectiveCompanySlug}.geste.app.br) com o e-mail e senha escolhidos para acompanhar o serviço!`
+          : `Ordem de Serviço ${osNumber} aberta com sucesso! Cliente "${custName}" salvo na base da loja.`
+      );
     } catch (err) {
       console.error('Erro ao criar Ordem de Serviço:', err);
       alert('Não foi possível abrir a Ordem de Serviço agora: ' + (err?.message || 'verifique sua conexão.'));
@@ -7550,79 +7603,51 @@ Tenha um dia incrível e cheio de alegrias!`);
 
             {(() => {
               const s = sistemaSearch.trim().toLowerCase();
+              const myCnpjDigits = String(currentUser?.companyCnpj || currentUser?.cnpj || '').replace(/\D/g, '');
+              const belongsToMyCompany = (rawCnpj) => {
+                const d = String(rawCnpj || '').replace(/\D/g, '');
+                if (!myCnpjDigits) return true;
+                return d === myCnpjDigits;
+              };
 
-              // 1. Clientes cadastrados no Firebase (customers + lojas/{cnpj}/clientes) + Planilha (aba Clientes)
-              const sheetClientesList = ((sheetsData && (sheetsData['Clientes'] || sheetsData['Clientes vitrine'])) || []).map((row, idx) => ({
-                id: 'sc-' + idx,
-                uid: '',
-                name: row['NOME'] || row['USUARIO'] || row['CLIENTE'] || 'Cliente (Planilha)',
-                email: (row['EMAIL'] || '').trim().toLowerCase(),
-                cpf: row['CPF'] || '',
-                cpfMasked: maskCpfDisplay(row['CPF'] || ''),
-                phone: row['N° TELEFONE'] || row['N° DE TELEFONE'] || row['TELEFONE'] || '',
-                birthday: row['DATA DE NASCIMENTO'] || '',
-                address: row['ENDEREÇO'] || '',
-                passwordHint: row['DICA DE SENHA'] || row['DICA SENHA'] || '',
-                lastLoginAt: row['ULTIMO ACESSO'] || '',
-                _recordType: 'cliente',
-                _origin: 'planilha',
-              }));
-
+              // 1. Clientes EXCLUSIVOS desta empresa (isolamento multi-tenant rigoroso — sem vazar planilha de outras lojas)
               const customerMap = new Map();
-              sheetClientesList.forEach(c => {
-                const k = c.email || c.name.toLowerCase() || c.id;
-                customerMap.set(k, c);
-              });
-              customers.forEach(c => {
-                const emailKey = (c.email || '').trim().toLowerCase();
-                const k = emailKey || c.uid || c.id;
-                const prev = customerMap.get(k) || {};
-                customerMap.set(k, {
-                  ...prev,
-                  ...c,
-                  id: c.uid || c.id || prev.id,
-                  uid: c.uid || c.id || prev.uid || '',
-                  name: c.name || prev.name || 'Cliente sem nome',
-                  email: emailKey || prev.email || '',
-                  _recordType: 'cliente',
-                  _origin: 'firebase',
+              customers
+                .filter(c => !c.cnpj || belongsToMyCompany(c.cnpj))
+                .forEach(c => {
+                  const emailKey = (c.email || '').trim().toLowerCase();
+                  const phoneDigits = String(c.phone || '').replace(/\D/g, '');
+                  const cpfKey = String(c.cpfMasked || c.cpf || '').replace(/\D/g, '');
+                  const dedupKey = emailKey || (phoneDigits.length >= 8 ? `tel:${phoneDigits}` : '') || (cpfKey ? `cpf:${cpfKey}` : '') || c.uid || c.id;
+                  const prev = customerMap.get(dedupKey) || {};
+                  customerMap.set(dedupKey, {
+                    ...prev,
+                    ...c,
+                    id: c.uid || c.id || prev.id,
+                    uid: c.uid || c.id || prev.uid || '',
+                    name: c.name || prev.name || 'Cliente sem nome',
+                    email: emailKey || prev.email || '',
+                    _recordType: 'cliente',
+                    _origin: 'firebase',
+                  });
                 });
-              });
 
               const allCustomersRecords = Array.from(customerMap.values()).map(c => {
                 const customerOrdersCount = deals.filter(d =>
-                  (c.uid && d.customerUid === c.uid) ||
-                  (c.email && (d.customerEmail || '').toLowerCase() === c.email.toLowerCase()) ||
-                  (c.name && (d.client || '').toLowerCase() === c.name.toLowerCase())
+                  belongsToMyCompany(d.companyCnpj) && (
+                    (c.uid && d.customerUid === c.uid) ||
+                    (c.email && (d.customerEmail || '').toLowerCase() === c.email.toLowerCase()) ||
+                    (c.name && (d.client || '').toLowerCase() === c.name.toLowerCase())
+                  )
                 ).length;
                 return { ...c, _ordersCount: customerOrdersCount };
               }).sort((a, b) => new Date(b.lastLoginAt || b.updatedAt || b.createdAt || 0).getTime() - new Date(a.lastLoginAt || a.updatedAt || a.createdAt || 0).getTime());
 
-              // 2. Pedidos / Vendas (Firestore deals + Planilha Pedidos vitrine)
-              const sheetPedidos = (sheetsData['Pedidos vitrine'] || []).map((row, i) => ({
-                id: 'pv-' + i,
-                client: row['USUARIO'] || '',
-                cpf: row['CPF'] || '',
-                email: row['EMAIL'] || '',
-                address: row['ENDEREÇO'] || '',
-                phone: row['N° DE TEEFONE'] || row['TELEFONE'] || '',
-                date: row['DATA E HORA DO PEDIDO'] || '',
-                products: row['ITEM COMPRADO'] || '',
-                salesperson: row['VENDEDOR ESCOLHIDO'] || '',
-                maxDeliveryDays: row['PRAZO DE ENTREGA'] || '',
-                quantity: row['QUANTIDADE'] || 1,
-                paymentMethod: row['METODO DE PAGAMENTO'] || '',
-                source: 'vitrine',
-                status: row['STATUS DE ENTREGA'] || 'Pendente',
-                shippingStatus: row['STATUS DE ENTREGA'] || 'Aguardando',
-                _recordType: 'pedido',
-                _origin: 'planilha'
-              }));
-
-              const allDealRecords = [
-                ...deals.map(d => ({ ...d, _recordType: 'pedido', _origin: 'firebase' })),
-                ...sheetPedidos,
-              ].sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+              // 2. Pedidos / Vendas EXCLUSIVOS desta empresa (Firestore deals isolado por CNPJ)
+              const allDealRecords = deals
+                .filter(d => belongsToMyCompany(d.companyCnpj))
+                .map(d => ({ ...d, _recordType: 'pedido', _origin: 'firebase' }))
+                .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
 
               const matchCustomer = (c) => {
                 if (!s) return true;
@@ -7736,13 +7761,14 @@ Tenha um dia incrível e cheio de alegrias!`);
                                   <strong style={{ color: '#0f172a' }}>{maskCpfDisplay(rec.cpfMasked || rec.cpf)}</strong>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
-                                  <span style={{ color: '#64748b' }}>Dica de Senha:</span>
-                                  <strong style={{ color: '#c2410c', fontFamily: 'monospace', letterSpacing: '0.06em' }}>{rec.passwordHint || 'Indisponível (acesso antigo)'}</strong>
-                                </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
                                   <span style={{ color: '#64748b' }}>WhatsApp:</span>
-                                  <strong style={{ color: '#0f172a' }}>{rec.phone || 'Não informado'}</strong>
+                                  <strong style={{ color: '#0f172a' }}>{rec.phoneMasked || rec.phone || 'Não informado'}</strong>
                                 </div>
+                                {rec.piiSealed && (
+                                  <div style={{ fontSize: '0.7rem', color: '#166534', fontWeight: 700, marginTop: '0.1rem' }}>
+                                    Protegido no Cofre AES-256
+                                  </div>
+                                )}
                               </div>
 
                               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
@@ -8480,91 +8506,100 @@ Tenha um dia incrível e cheio de alegrias!`);
         </div>
       )}
 
-      {/* Edit Modal */}
+      {/* Edit Modal (Ajuste Geral — layout limpo com cabeçalho e rodapé fixos + rolagem suave) */}
       {isEditModalOpen && editItem && (
-        <div className="modal-overlay">
-          <div className="modal-content glass-panel" style={{ maxWidth: '600px' }}>
-            <div className="modal-header">
-              <h2>Editar Produto: {editItem.name}</h2>
+        <div className="modal-overlay" onClick={() => { setIsEditModalOpen(false); setEditItem(null); }}>
+          <div
+            className="modal-content glass-panel"
+            onClick={e => e.stopPropagation()}
+            style={{ maxWidth: '680px', maxHeight: '90vh', padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 0 }}
+          >
+            <div className="modal-header" style={{ padding: '1.15rem 1.5rem', borderBottom: '1px solid #e2e8f0', background: '#ffffff', flexShrink: 0, margin: 0 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>Ajuste Geral do Produto</h2>
+                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>{editItem.name} · SKU {editItem.sku}</div>
+              </div>
               <button className="close-btn" onClick={() => { setIsEditModalOpen(false); setEditItem(null); }}>×</button>
             </div>
-            <form onSubmit={handleEditSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                <label>Nome do Produto</label>
-                <input type="text" required value={editFormData.name} onChange={e => setEditFormData({...editFormData, name: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>SKU (Código)</label>
-                <input type="text" required value={editFormData.sku} onChange={e => setEditFormData({...editFormData, sku: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Categoria</label>
-                <input type="text" required value={editFormData.category} onChange={e => setEditFormData({...editFormData, category: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Preço (R$)</label>
-                <input type="number" step="0.01" required min="0" value={editFormData.price} onChange={e => setEditFormData({...editFormData, price: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Quantidade em Estoque</label>
-                <input type="number" required min="0" value={editFormData.quantity} onChange={e => setEditFormData({...editFormData, quantity: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Prazo de Entrega (dias)</label>
-                <input type="number" min="0" required value={editFormData.deliveryDays} onChange={e => setEditFormData({...editFormData, deliveryDays: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Frete Grátis?</label>
-                <div style={{ display: 'flex', alignItems: 'center', height: '100%', gap: '0.5rem' }}>
-                  <input type="checkbox" checked={editFormData.freeShipping} onChange={e => setEditFormData({...editFormData, freeShipping: e.target.checked})} style={{ width: '20px', height: '20px' }} />
-                  <span>Sim, oferecer frete grátis</span>
+            <form onSubmit={handleEditSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '1.25rem 1.5rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.9rem' }}>
+                <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                  <label>Nome do Produto</label>
+                  <input type="text" required value={editFormData.name} onChange={e => setEditFormData({...editFormData, name: e.target.value})} />
                 </div>
-              </div>
-              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                <label>Fotos do Produto</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
-                  {(editFormData.imageUrls || []).map((url, i) => (
-                    <div key={i} style={{ position: 'relative' }}>
-                      <img src={url} alt={`Preview ${i}`} style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '4px' }} />
-                      <button type="button" onClick={() => setEditFormData(prev => ({...prev, imageUrls: prev.imageUrls.filter((_, idx) => idx !== i), imageUrl: prev.imageUrls.length > 1 && i === 0 ? prev.imageUrls[1] : (prev.imageUrls.length === 1 ? '' : prev.imageUrl)}))} style={{ position: 'absolute', top: '-5px', right: '-5px', background: 'red', color: 'white', border: 'none', borderRadius: '50%', width: '20px', height: '20px', cursor: 'pointer', fontSize: '10px' }}>X</button>
-                    </div>
-                  ))}
-                  {editFormData.imageUrl && (!editFormData.imageUrls || editFormData.imageUrls.length === 0) && (
-                    <div style={{ position: 'relative' }}>
-                      <img src={editFormData.imageUrl} alt="Preview" style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '4px' }} />
-                      <button type="button" onClick={() => setEditFormData(prev => ({...prev, imageUrl: ''}))} style={{ position: 'absolute', top: '-5px', right: '-5px', background: 'red', color: 'white', border: 'none', borderRadius: '50%', width: '20px', height: '20px', cursor: 'pointer', fontSize: '10px' }}>X</button>
-                    </div>
-                  )}
-                  <input 
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files);
-                      const urls = [];
-                      files.forEach(file => {
-                        const reader = new FileReader();
-                        reader.onloadend = () => {
-                          urls.push(reader.result);
-                          if(urls.length === files.length) {
-                            setEditFormData(prev => { 
-                              const newUrls = [...(prev.imageUrls || []), ...urls]; 
-                              return {...prev, imageUrls: newUrls, imageUrl: newUrls[0]}; 
-                            });
-                          }
-                        };
-                        reader.readAsDataURL(file);
-                      });
-                    }}
-                    style={{ flex: 1, padding: '0.5rem', border: '1px solid var(--glass-border)', borderRadius: '4px' }}
-                  />
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>SKU (Código)</label>
+                  <input type="text" required value={editFormData.sku} onChange={e => setEditFormData({...editFormData, sku: e.target.value})} />
                 </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Categoria</label>
+                  <input type="text" required value={editFormData.category} onChange={e => setEditFormData({...editFormData, category: e.target.value})} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Preço (R$)</label>
+                  <input type="number" step="0.01" required min="0" value={editFormData.price} onChange={e => setEditFormData({...editFormData, price: e.target.value})} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Quantidade em Estoque</label>
+                  <input type="number" required min="0" value={editFormData.quantity} onChange={e => setEditFormData({...editFormData, quantity: e.target.value})} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Prazo de Entrega (dias)</label>
+                  <input type="number" min="0" required value={editFormData.deliveryDays} onChange={e => setEditFormData({...editFormData, deliveryDays: e.target.value})} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                  <label>Frete Grátis</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontWeight: 600, fontSize: '0.86rem', color: '#334155', marginTop: '0.2rem' }}>
+                    <input type="checkbox" checked={editFormData.freeShipping} onChange={e => setEditFormData({...editFormData, freeShipping: e.target.checked})} style={{ width: '18px', height: '18px' }} />
+                    <span>Sim, oferecer frete grátis</span>
+                  </label>
+                </div>
+                <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+                  <label>Fotos do Produto</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
+                    {(editFormData.imageUrls || []).map((url, i) => (
+                      <div key={i} style={{ position: 'relative' }}>
+                        <img src={url} alt={`Preview ${i}`} style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0' }} />
+                        <button type="button" onClick={() => setEditFormData(prev => ({...prev, imageUrls: prev.imageUrls.filter((_, idx) => idx !== i), imageUrl: prev.imageUrls.length > 1 && i === 0 ? prev.imageUrls[1] : (prev.imageUrls.length === 1 ? '' : prev.imageUrl)}))} style={{ position: 'absolute', top: '-5px', right: '-5px', background: '#ef4444', color: 'white', border: 'none', borderRadius: '50%', width: '19px', height: '19px', cursor: 'pointer', fontSize: '10px', fontWeight: 800 }}>×</button>
+                      </div>
+                    ))}
+                    {editFormData.imageUrl && (!editFormData.imageUrls || editFormData.imageUrls.length === 0) && (
+                      <div style={{ position: 'relative' }}>
+                        <img src={editFormData.imageUrl} alt="Preview" style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0' }} />
+                        <button type="button" onClick={() => setEditFormData(prev => ({...prev, imageUrl: ''}))} style={{ position: 'absolute', top: '-5px', right: '-5px', background: '#ef4444', color: 'white', border: 'none', borderRadius: '50%', width: '19px', height: '19px', cursor: 'pointer', fontSize: '10px', fontWeight: 800 }}>×</button>
+                      </div>
+                    )}
+                    <input 
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files);
+                        const urls = [];
+                        files.forEach(file => {
+                          const reader = new FileReader();
+                          reader.onloadend = () => {
+                            urls.push(reader.result);
+                            if(urls.length === files.length) {
+                              setEditFormData(prev => { 
+                                const newUrls = [...(prev.imageUrls || []), ...urls]; 
+                                return {...prev, imageUrls: newUrls, imageUrl: newUrls[0]}; 
+                              });
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        });
+                      }}
+                      style={{ flex: 1, padding: '0.5rem', border: '1px solid var(--glass-border)', borderRadius: '8px', background: '#f8fafc' }}
+                    />
+                  </div>
+                </div>
+
+                {renderProductSpecsAndServiceFields(editFormData, setEditFormData, 'edit')}
               </div>
 
-              {renderProductSpecsAndServiceFields(editFormData, setEditFormData, 'edit')}
-              
-              <div className="form-actions" style={{ gridColumn: '1 / -1', marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <button type="button" style={{ background: 'var(--danger)', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem 1.5rem', cursor: 'pointer', fontWeight: 'bold' }} onClick={async () => {
+              <div className="form-actions" style={{ padding: '0.95rem 1.5rem', borderTop: '1px solid #e2e8f0', background: '#f8fafc', flexShrink: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', margin: 0 }}>
+                <button type="button" style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: '9px', padding: '0.6rem 1.05rem', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem' }} onClick={async () => {
                   if (window.confirm("Deseja realmente apagar este produto?")) {
                     await handleDelete(editItem.id);
                     setIsEditModalOpen(false);
@@ -8572,7 +8607,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   }
                 }}>Apagar Produto</button>
                 
-                <div style={{ display: 'flex', gap: '1rem' }}>
+                <div style={{ display: 'flex', gap: '0.65rem' }}>
                   <button type="button" className="btn-secondary" onClick={() => { setIsEditModalOpen(false); setEditItem(null); }}>Cancelar</button>
                   <button type="submit" className="btn-primary">Salvar Alterações</button>
                 </div>
@@ -8647,12 +8682,22 @@ Tenha um dia incrível e cheio de alegrias!`);
                     />
                   </div>
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.78rem' }}>E-mail (opcional)</label>
+                    <label style={{ fontSize: '0.78rem' }}>E-mail do Cliente (para entrar no portal)</label>
                     <input
                       type="email"
                       placeholder="cliente@email.com"
                       value={newServiceOrder.customerEmail}
                       onChange={e => setNewServiceOrder(prev => ({ ...prev, customerEmail: e.target.value }))}
+                      style={{ background: '#ffffff' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>Senha escolhida pelo cliente (opcional — cria acesso ao portal)</label>
+                    <input
+                      type="password"
+                      placeholder="Mínimo 6 caracteres"
+                      value={newServiceOrder.customerPassword || ''}
+                      onChange={e => setNewServiceOrder(prev => ({ ...prev, customerPassword: e.target.value }))}
                       style={{ background: '#ffffff' }}
                     />
                   </div>

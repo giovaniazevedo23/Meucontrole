@@ -1095,10 +1095,14 @@ tr:hover {
 .modal-content {
   width: 100%;
   max-width: 500px;
-  padding: 2rem;
+  max-height: 90vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.75rem;
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
 .modal-header {
