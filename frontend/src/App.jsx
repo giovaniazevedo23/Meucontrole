@@ -677,10 +677,11 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [companies, setCompanies] = useState([]);
   const [teamUsers, setTeamUsers] = useState([]);
   const [newCompany, setNewCompany] = useState({ name: '', cnpj: '' });
-  const isAdmin = currentUser?.role === 'Administrador';
-  const isSubAdmin = currentUser?.role === 'Subadministrador';
-  const isManager = isAdmin || isSubAdmin;
-  const pendingApprovals = teamUsers.filter(u => u.approved === false);
+  // Acesso total liberado para todos os membros autenticados da equipe (sem travas de cargo ou aprovação)
+  const isAdmin = Boolean(currentUser);
+  const isSubAdmin = Boolean(currentUser);
+  const isManager = Boolean(currentUser);
+  const pendingApprovals = [];
 
   // Subdomínio / Link Exclusivo Multi-Tenant da Empresa
   const [urlTenantSlug] = useState(() => extractTenantSlugFromLocation());
@@ -1316,7 +1317,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   };
 
   useEffect(() => {
-    if (!currentUser || !currentUser.companyCnpj || currentUser.approved === false) {
+    if (!currentUser || !currentUser.companyCnpj) {
       const unsubComp = onSnapshot(collection(db, 'companies'), (snap) => {
         setCompanies(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
       });
@@ -3274,9 +3275,9 @@ Tenha um dia incrível e cheio de alegrias!`);
         companyEmail: p.companyEmail,
         companyCnpj: p.companyCnpj,
         role: p.isNewCompany ? 'Administrador' : 'Vendedor',
-        approved: p.isNewCompany ? true : false,
-        plan: assignedPlan,
-        planStatus: assignedStatus,
+        approved: true,
+        plan: 'completo',
+        planStatus: 'active',
         trialStartedAt: p.isNewCompany ? nowIso : (existingComp?.trialStartedAt || null),
         trialEndsAt: assignedTrialEnds,
         planBillingMode: 'monthly',
@@ -4460,8 +4461,8 @@ Tenha um dia incrível e cheio de alegrias!`);
     );
   }
 
-  // Tela de bloqueio multi-tenant para novos membros aguardando aprovação do Administrador
-  if (currentUser && currentUser.approved === false) {
+  // Acesso imediato sem tela de bloqueio aguardando aprovação do Administrador
+  if (false && currentUser && currentUser.approved === false) {
     const insideAppPending = isRunningInAndroidApp();
     return (
       <div className={`login-page-shell ${insideAppPending ? 'is-android-app' : ''}`}>
@@ -4581,17 +4582,16 @@ Tenha um dia incrível e cheio de alegrias!`);
     if (!dt) return false;
     try { return new Date(dt).toLocaleDateString('en-CA') === todayIsoDate; } catch { return false; }
   }).length;
-  const dailyOrdersLimit = currentPlanObj.dailyOrdersLimit;
-  const planAllowsApps = !!currentPlanObj.allowsApps;
-  const planStatus = activeCompanyRecord?.planStatus || currentUser.planStatus || 'active';
-  const trialEndsAtRaw = activeCompanyRecord?.trialEndsAt || currentUser.trialEndsAt || null;
-  const trialDaysLeft = trialEndsAtRaw
-    ? Math.max(0, Math.ceil((new Date(trialEndsAtRaw).getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
-    : 0;
-  const isTrialActive = planStatus === 'trial' && trialDaysLeft > 0;
-  const isTrialExpired = planStatus === 'trial' && trialEndsAtRaw && trialDaysLeft <= 0;
+  // Todos os recursos, apps Android e pedidos diários 100% liberados (sem bloqueios de planos de assinatura)
+  const dailyOrdersLimit = null;
+  const planAllowsApps = true;
+  const planStatus = 'active';
+  const trialEndsAtRaw = null;
+  const trialDaysLeft = 0;
+  const isTrialActive = false;
+  const isTrialExpired = false;
 
-  const isTabLocked = (tabId) => !currentPlanObj.allowedTabs.includes(tabId);
+  const isTabLocked = () => false;
   const getRequiredPlanForTab = (tabId) => {
     const reqId = TAB_MIN_PLAN[tabId] || 'infinito';
     return GESTE_PLANS.find(p => p.id === reqId) || GESTE_PLANS[GESTE_PLANS.length - 1];
@@ -4779,7 +4779,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     },
     {
       label: 'Conta e Sistema',
-      items: ['planos', 'perfil', 'sistema']
+      items: ['perfil', 'sistema']
     }
   ];
 
@@ -4888,17 +4888,6 @@ Tenha um dia incrível e cheio de alegrias!`);
                   </button>
                 );
               })}
-              <button
-                type="button"
-                className={`mobile-sidebar-item ${activeTab === 'planos' ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab('planos');
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                <IconSparkles size={19} className="mobile-sidebar-icon" />
-                <span className="mobile-sidebar-label">Planos e Upgrade</span>
-              </button>
             </nav>
 
             <div className="mobile-sidebar-footer">
@@ -5939,7 +5928,6 @@ Tenha um dia incrível e cheio de alegrias!`);
                 { id: 'pedidos', title: 'Pedidos', sub: 'Vitrine online', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
                 { id: 'servicos', title: 'Ordens de Serviço', sub: 'Agendamentos / OS', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
                 { id: 'suporte', title: 'Suporte e Falhas', sub: 'Chamados e erros', Icon: IconMessageCircle, hasBadge: totalOpenSupportAndIncidents > 0 },
-                { id: 'planos', title: 'Planos', sub: currentPlanObj.name.replace('GESTE ', ''), Icon: IconSparkles },
                 { id: 'sistema', title: 'Sistema', sub: 'Busca e registros', Icon: IconSettings },
               ].map(({ id, title, sub, Icon, hasBadge }) => (
                 <button
@@ -8694,57 +8682,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               </div>
             )}
 
-            {/* Gestão de Pacote / Licença da Empresa — exclusivo Administrador */}
-            {isAdmin && (
-              <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '12px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.9rem' }}>
-                  <div>
-                    <h3 style={{ margin: 0, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                      <IconSparkles size={18} style={{ color: '#FF921C' }} /> Pacote e Assinatura da Empresa
-                    </h3>
-                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
-                      Plano ativo para <strong>{currentUser.company}</strong>: <strong>{currentPlanObj.name}</strong>. Alterne abaixo para liberar upgrades ou demonstrar cada pacote.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    style={{ padding: '0.45rem 0.9rem', fontSize: '0.8rem' }}
-                    onClick={() => setActiveTab('planos')}
-                  >
-                    Ver Comparativo
-                  </button>
-                </div>
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
-                  {GESTE_PLANS.map(p => {
-                    const selected = p.id === currentPlanObj.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        disabled={isUpdatingPlan || selected}
-                        onClick={() => handleAdminChangeCompanyPlan(p.id)}
-                        style={{
-                          padding: '0.55rem 0.9rem',
-                          borderRadius: '10px',
-                          border: selected ? '2px solid #FF921C' : '1px solid #e2e8f0',
-                          background: selected ? '#fff7ed' : '#ffffff',
-                          color: selected ? '#c2410c' : '#334155',
-                          fontSize: '0.82rem',
-                          fontWeight: 700,
-                          cursor: selected ? 'default' : 'pointer',
-                        }}
-                      >
-                        {p.order}. {p.name} (R$ {Number(p.monthlyPrice || 0).toLocaleString('pt-BR')}/mês)
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Painel de Equipe, Cargos (RBAC) e Aprovações — exclusivo Administrador */}
+            {/* Painel de Equipe e Membros */}
             {isAdmin && (
               <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.9rem' }}>

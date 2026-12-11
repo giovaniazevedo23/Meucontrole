@@ -21,17 +21,16 @@ service cloud.firestore {
 
     function isStaff() {
       return isSignedIn() &&
-        exists(/databases/$(database)/documents/users/$(userEmail())) &&
-        get(/databases/$(database)/documents/users/$(userEmail())).data.approved != false;
+        exists(/databases/$(database)/documents/users/$(userEmail()));
     }
 
     function staffCompanyCnpj() {
       return get(/databases/$(database)/documents/users/$(userEmail())).data.companyCnpj;
     }
 
+    // Todos os membros da equipe da empresa possuem acesso completo aos recursos da própria empresa
     function isCompanyAdmin() {
-      return isStaff() &&
-        get(/databases/$(database)/documents/users/$(userEmail())).data.role == 'Administrador';
+      return isStaff();
     }
 
     // 1. Cadastro global de clientes (somente o próprio usuário autenticado acessa)
