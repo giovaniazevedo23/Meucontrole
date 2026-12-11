@@ -948,6 +948,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [damageModal, setDamageModal] = useState(null); // { itemId, quantity, defectType, disposition, note, saving }
   const [cancelReviewModal, setCancelReviewModal] = useState(null); // { dealId, ticket, responseText, doMpRefund, confirmWord, submitting }
   const [pickupInstructionsDraft, setPickupInstructionsDraft] = useState('');
+  const [storeSupportEmailDraft, setStoreSupportEmailDraft] = useState('');
   const [shippingCfgDraft, setShippingCfgDraft] = useState(null); // { storeZip, shippingBaseFee, shippingPricePerKm, shippingMaxKm, freeShippingAbove }
   const [isSavingStorePrefs, setIsSavingStorePrefs] = useState(false);
 
@@ -3889,7 +3890,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             <div className="responsive-admin-login-inner">
               <div className="responsive-admin-login-brand">
                 <img src={logo} alt="Logo GESTE" className="login-brand-logo" />
-                <h2>Bem-vindo ao GESTE</h2>
+                <h2>Bem-vindo à {companies[0]?.name || 'Resende Auto Peças'}</h2>
                 <p>Faça login para acessar o painel de gestão e estoque.</p>
               </div>
 
@@ -8581,7 +8582,48 @@ Tenha um dia incrível e cheio de alegrias!`);
                   </div>
                 </div>
 
-                {/* Calculadora de Frete por Distância (CEP -> km) */}
+                  <div style={{ marginTop: '1rem', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#9a3412' }}>E-mail Oficial da Empresa (Recebe Suporte e Cancelamentos)</div>
+                        <div style={{ fontSize: '0.76rem', color: '#7c2d12' }}>
+                          Todas as mensagens enviadas pelos clientes no Suporte da loja são encaminhadas diretamente para este e-mail.
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700, background: '#ffffff', color: '#c2410c', padding: '0.2rem 0.65rem', borderRadius: '999px', border: '1px solid #fdba74' }}>
+                        Atual: {activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || currentUser?.companyEmail || currentUser?.email || 'Não definido'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <input
+                        type="email"
+                        placeholder="Ex: atendimento@resendeautopecas.com.br ou seu e-mail"
+                        value={storeSupportEmailDraft || activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || ''}
+                        onChange={e => setStoreSupportEmailDraft(e.target.value)}
+                        style={{ flex: '1 1 240px', padding: '0.55rem 0.8rem', borderRadius: '8px', border: '1px solid #fdba74', background: '#ffffff', fontSize: '0.84rem' }}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={isSavingStorePrefs}
+                        style={{ padding: '0.5rem 1rem', fontSize: '0.82rem' }}
+                        onClick={async () => {
+                          const clean = (storeSupportEmailDraft || activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || '').trim().toLowerCase();
+                          if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+                            alert('Informe um endereço de e-mail válido da empresa.');
+                            return;
+                          }
+                          await handleSaveStorePrefs({ supportEmail: clean, email: clean });
+                          setStoreSupportEmailDraft(clean);
+                          alert(`E-mail oficial da empresa salvo (${clean})! A partir de agora todos os chamados e cancelamentos da loja vão para este e-mail.`);
+                        }}
+                      >
+                        Salvar E-mail da Empresa
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Calculadora de Frete por Distância (CEP -> km) */}
                 {(() => {
                   const cfg = shippingCfgDraft || {
                     storeZip: activeCompanyRecord?.storeZip || '64000-020',
