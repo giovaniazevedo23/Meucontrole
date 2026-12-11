@@ -4839,7 +4839,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   onClick={handleOpenProfilePage}
                 >
                   <div className="mobile-sidebar-user-name">{currentUser.name}</div>
-                  <div className="mobile-sidebar-user-role">{currentUser.role || 'Vendedor'}</div>
+                  <div className="mobile-sidebar-user-role">Acesso Completo</div>
                 </div>
                 <button
                   type="button"
@@ -5031,7 +5031,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               </div>
               <div className="desktop-sidebar-account-info">
                 <div className="desktop-sidebar-account-name">{currentUser.name}</div>
-                <div className="desktop-sidebar-account-role">{currentUser.role || 'Vendedor'}</div>
+                <div className="desktop-sidebar-account-role">Acesso Completo</div>
               </div>
               <span className="desktop-sidebar-edit-pill" aria-hidden="true">
                 <IconEdit size={14} />
@@ -5096,7 +5096,7 @@ Tenha um dia incrível e cheio de alegrias!`);
               </div>
               <div className="desktop-profile-meta">
                 <span className="desktop-profile-name">{currentUser.name}</span>
-                <span className="desktop-profile-role">{currentUser.role || 'Vendedor'}</span>
+                <span className="desktop-profile-role">Acesso Completo</span>
               </div>
               <IconChevronDown size={16} className={`desktop-profile-chevron ${isProfileMenuOpen ? 'open' : ''}`} />
             </button>
@@ -5635,7 +5635,7 @@ Tenha um dia incrível e cheio de alegrias!`);
 
               <div className="profile-identity">
                 <h3>{currentUser.name}</h3>
-                <span className="profile-role-pill">{currentUser.role || 'Vendedor'}</span>
+                <span className="profile-role-pill">Acesso Completo</span>
                 <p className="profile-email-text">{currentUser.email}</p>
               </div>
 
@@ -5681,8 +5681,8 @@ Tenha um dia incrível e cheio de alegrias!`);
 
             <div className="profile-form-card">
               <div className="profile-form-header">
-                <h2>Editar Dados da Conta</h2>
-                <p>Mantenha seu nome, cargo e dados da empresa atualizados no GESTE.</p>
+                <h2>Editar Dados da Conta e da Loja</h2>
+                <p>Mantenha seus dados, link exclusivo, e-mail oficial, modos de entrega e conta de recebimento atualizados.</p>
               </div>
 
               {profileFeedback && (
@@ -5712,30 +5712,32 @@ Tenha um dia incrível e cheio de alegrias!`);
                   />
                 </div>
 
-                <div className="form-group">
-                  <label>Função / Cargo</label>
-                  <input
-                    type="text"
-                    value={currentUser.role || 'Vendedor'}
-                    disabled
-                    style={{ backgroundColor: '#f1f5f9', color: '#475569', fontWeight: 700, cursor: 'not-allowed' }}
-                  />
-                  <span style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '3px', display: 'block' }}>
-                    {isAdmin
-                      ? 'Gerencie cargos (Vendedor, Subadministrador e Administrador) em Sistema → Equipe.'
-                      : 'Somente o Administrador da empresa pode alterar cargos.'}
-                  </span>
-                </div>
-
-                {isManager && (() => {
+                {(() => {
                   const slug = effectiveCompanySlug || 'minha-loja';
                   const storeUrl = `https://${slug}.geste.app.br`;
                   const teamUrl = `https://adm.geste.app.br/?empresa=${slug}`;
                   return (
-                    <div className="form-group" style={{ gridColumn: '1 / -1', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.9rem 1rem' }}>
-                      <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#c2410c', marginBottom: '0.45rem' }}>
-                        Link Exclusivo da Sua Loja e Equipe
+                    <div className="form-group" style={{ gridColumn: '1 / -1', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.95rem 1rem' }}>
+                      <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#c2410c', marginBottom: '0.5rem' }}>
+                        Link Exclusivo e Subdomínio da Loja
                       </div>
+                      <form onSubmit={handleSaveCompanySlug} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', marginBottom: '0.7rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', flex: '1 1 200px', background: '#ffffff', border: '1px solid #fdba74', borderRadius: '9px', overflow: 'hidden' }}>
+                          <input
+                            type="text"
+                            value={storeSlugDraft}
+                            onChange={e => setStoreSlugDraft(slugifyStoreName(e.target.value))}
+                            placeholder="ex: resende-auto-pecas"
+                            style={{ flex: 1, border: 'none', background: 'transparent', padding: '0.45rem 0.7rem', fontSize: '0.83rem', fontWeight: 700, color: '#0f172a', outline: 'none' }}
+                          />
+                          <span style={{ padding: '0.45rem 0.65rem', background: '#fff7ed', borderLeft: '1px solid #fed7aa', fontSize: '0.75rem', color: '#9a3412', fontWeight: 700 }}>
+                            .geste.app.br
+                          </span>
+                        </div>
+                        <button type="submit" className="btn-primary" disabled={isSavingSlug} style={{ padding: '0.45rem 0.9rem', fontSize: '0.76rem', borderRadius: '9px' }}>
+                          {isSavingSlug ? 'Salvando...' : 'Salvar Endereço'}
+                        </button>
+                      </form>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.82rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                           <span translate="no" className="notranslate"><strong>Loja (Clientes / Instagram):</strong> <span style={{ color: '#c2410c', fontWeight: 700 }}>{storeUrl}</span></span>
@@ -5745,7 +5747,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                           </div>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <span translate="no" className="notranslate"><strong>Equipe (Vendedores):</strong> <span style={{ color: '#0f172a', fontWeight: 700 }}>{teamUrl}</span></span>
+                          <span translate="no" className="notranslate"><strong>Equipe (Acesso ao Painel):</strong> <span style={{ color: '#0f172a', fontWeight: 700 }}>{teamUrl}</span></span>
                           <button type="button" className="btn-secondary" style={{ padding: '0.32rem 0.7rem', fontSize: '0.74rem', borderRadius: '8px', background: '#fff' }} onClick={() => handleCopyExclusiveLink(teamUrl, 'Link da Equipe')}>Copiar</button>
                         </div>
                       </div>
@@ -5802,6 +5804,298 @@ Tenha um dia incrível e cheio de alegrias!`);
                 </button>
               </div>
             </div>
+
+            {/* E-mail Oficial da Empresa + Modos de Recebimento (Entrega / Retirada na Loja) */}
+            <div className="glass-panel" style={{ gridColumn: '1 / -1', padding: '1.35rem 1.5rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div>
+                <h3 style={{ margin: '0 0 0.25rem 0', color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
+                  E-mail Oficial e Modos de Recebimento da Loja
+                </h3>
+                <p style={{ margin: 0, fontSize: '0.82rem', color: '#64748b' }}>
+                  Defina o e-mail que recebe os chamados de suporte e escolha se a loja faz entrega e/ou retirada no balcão.
+                </p>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
+                {/* E-mail Oficial da Empresa */}
+                <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#9a3412' }}>E-mail Oficial da Empresa</div>
+                      <div style={{ fontSize: '0.75rem', color: '#7c2d12', marginTop: '2px' }}>
+                        Recebe chamados de suporte e solicitações de cancelamento dos clientes.
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '0.74rem', fontWeight: 700, background: '#ffffff', color: '#c2410c', padding: '0.28rem 0.65rem', borderRadius: '8px', border: '1px solid #fdba74', wordBreak: 'break-all' }}>
+                    Atual: {activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || currentUser?.companyEmail || currentUser?.email || 'Não definido'}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <input
+                      type="email"
+                      placeholder="Ex: atendimento@resendeautopecas.com.br"
+                      value={storeSupportEmailDraft || activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || ''}
+                      onChange={e => setStoreSupportEmailDraft(e.target.value)}
+                      style={{ flex: '1 1 180px', padding: '0.52rem 0.75rem', borderRadius: '8px', border: '1px solid #fdba74', background: '#ffffff', fontSize: '0.83rem' }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={isSavingStorePrefs}
+                      style={{ padding: '0.5rem 0.9rem', fontSize: '0.8rem' }}
+                      onClick={async () => {
+                        const clean = (storeSupportEmailDraft || activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || '').trim().toLowerCase();
+                        if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+                          alert('Informe um endereço de e-mail válido da empresa.');
+                          return;
+                        }
+                        await handleSaveStorePrefs({ supportEmail: clean, email: clean });
+                        setStoreSupportEmailDraft(clean);
+                        alert(`E-mail oficial da empresa salvo (${clean})! A partir de agora todos os chamados e cancelamentos da loja vão para este e-mail.`);
+                      }}
+                    >
+                      Salvar E-mail
+                    </button>
+                  </div>
+                </div>
+
+                {/* Modos de Entrega vs Retirada na Loja */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Modos de Recebimento na Loja Online</div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', fontSize: '0.83rem', fontWeight: 600, color: '#1e293b' }}>
+                    <input
+                      type="checkbox"
+                      checked={activeCompanyRecord?.allowDelivery !== false}
+                      onChange={(e) => {
+                        const nextDelivery = e.target.checked;
+                        const nextPickup = !nextDelivery ? true : (activeCompanyRecord?.allowPickup !== false);
+                        handleSaveStorePrefs({ allowDelivery: nextDelivery, allowPickup: nextPickup });
+                      }}
+                      style={{ width: '17px', height: '17px' }}
+                    />
+                    <span>Fazemos entrega em domicílio (Frete / Delivery)</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', fontSize: '0.83rem', fontWeight: 600, color: '#15803d' }}>
+                    <input
+                      type="checkbox"
+                      checked={activeCompanyRecord?.allowPickup !== false}
+                      onChange={(e) => {
+                        const nextPickup = e.target.checked;
+                        const nextDelivery = !nextPickup ? true : (activeCompanyRecord?.allowDelivery !== false);
+                        handleSaveStorePrefs({ allowPickup: nextPickup, allowDelivery: nextDelivery });
+                      }}
+                      style={{ width: '17px', height: '17px' }}
+                    />
+                    <span>Permitir Retirada na Loja (Grátis no balcão — funciona mesmo sem entrega)</span>
+                  </label>
+                  <div style={{ display: 'flex', gap: '0.45rem', marginTop: '0.15rem' }}>
+                    <input
+                      type="text"
+                      placeholder="Instruções de retirada (ex: Seg a Sáb, 08h às 18h no balcão)"
+                      value={pickupInstructionsDraft || activeCompanyRecord?.pickupInstructions || ''}
+                      onChange={(e) => setPickupInstructionsDraft(e.target.value)}
+                      style={{ flex: 1, padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', background: '#ffffff' }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={isSavingStorePrefs}
+                      style={{ padding: '0.45rem 0.8rem', fontSize: '0.78rem', fontWeight: 700 }}
+                      onClick={async () => {
+                        await handleSaveStorePrefs({ pickupInstructions: (pickupInstructionsDraft || activeCompanyRecord?.pickupInstructions || '').trim() });
+                        alert('Instruções de retirada salvas!');
+                      }}
+                    >
+                      Salvar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Recebimentos e Conta Bancária da Loja (PIX e Cartão — Mercado Pago) */}
+            {(() => {
+              const isConnected = !!tenantCompanyRecord?.mpConfigured;
+              const isSandbox = !!tenantCompanyRecord?.mpIsSandbox;
+              const holderName = tenantCompanyRecord?.mpAccountHolder || '';
+              const tokenHint = tenantCompanyRecord?.mpTokenHint || '';
+              const savedPk = tenantCompanyRecord?.mpPublicKey || '';
+              const updatedAtLabel = tenantCompanyRecord?.mpUpdatedAt
+                ? new Date(tenantCompanyRecord.mpUpdatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+                : '';
+
+              return (
+                <div className="glass-panel" style={{ gridColumn: '1 / -1', padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.9rem' }}>
+                    <div>
+                      <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
+                        Recebimentos e Conta Bancária da Loja (PIX e Cartão)
+                      </h3>
+                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                        Conecte a conta Mercado Pago da <strong>{currentUser.company}</strong> para receber o valor das vendas da loja online diretamente na conta da empresa.
+                      </p>
+                    </div>
+                    <span
+                      style={{
+                        background: isConnected ? (isSandbox ? '#fef3c7' : '#dcfce7') : '#f1f5f9',
+                        color: isConnected ? (isSandbox ? '#92400e' : '#166534') : '#475569',
+                        border: `1px solid ${isConnected ? (isSandbox ? '#fde68a' : '#bbf7d0') : '#e2e8f0'}`,
+                        padding: '0.3rem 0.75rem',
+                        borderRadius: '999px',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {isConnected
+                        ? (isSandbox ? 'Conta Própria (Modo Teste)' : 'Conta Própria Conectada')
+                        : 'Conta Padrão da Plataforma'}
+                    </span>
+                  </div>
+
+                  {isConnected && (
+                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.85rem 1rem', marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                      <div style={{ fontSize: '0.8rem', color: '#14532d', lineHeight: 1.55 }}>
+                        <div><strong>Titular validado:</strong> {holderName || 'Conta Mercado Pago'}</div>
+                        <div style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: '#166534' }}>
+                          Access Token no cofre: <strong>{tokenHint || 'Protegido (AES-256)'}</strong>
+                        </div>
+                        {savedPk && (
+                          <div style={{ fontFamily: 'monospace', fontSize: '0.73rem', color: '#166534', wordBreak: 'break-all' }}>
+                            Public Key ativa: {savedPk}
+                          </div>
+                        )}
+                        {updatedAtLabel && (
+                          <div style={{ fontSize: '0.72rem', color: '#15803d', marginTop: '0.15rem' }}>
+                            Última atualização: {updatedAtLabel}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isSavingStorePay}
+                        onClick={handleRemoveStorePaymentConfig}
+                        style={{
+                          padding: '0.45rem 0.85rem',
+                          borderRadius: '8px',
+                          border: '1px solid #fecaca',
+                          background: '#ffffff',
+                          color: '#b91c1c',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Desconectar Conta
+                      </button>
+                    </div>
+                  )}
+
+                  {storePayFeedback && (
+                    <div
+                      style={{
+                        marginBottom: '0.9rem',
+                        padding: '0.7rem 0.9rem',
+                        borderRadius: '10px',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        background: storePayFeedback.type === 'success' ? '#dcfce7' : '#fef2f2',
+                        color: storePayFeedback.type === 'success' ? '#166534' : '#b91c1c',
+                        border: `1px solid ${storePayFeedback.type === 'success' ? '#bbf7d0' : '#fecaca'}`
+                      }}
+                    >
+                      {storePayFeedback.text}
+                    </div>
+                  )}
+
+                  <div style={{ marginBottom: '0.95rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowMpGuide(prev => !prev)}
+                      style={{
+                        background: '#fff7ed',
+                        border: '1px solid #fed7aa',
+                        color: '#c2410c',
+                        borderRadius: '8px',
+                        padding: '0.42rem 0.8rem',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {showMpGuide ? 'Ocultar passo a passo' : 'Como obter minhas chaves no Mercado Pago?'}
+                    </button>
+                    {showMpGuide && (
+                      <ol style={{ margin: '0.65rem 0 0', padding: '0.8rem 1rem 0.8rem 1.85rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', fontSize: '0.78rem', color: '#334155', lineHeight: 1.6 }}>
+                        <li>
+                          Acesse{' '}
+                          <a href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noreferrer" style={{ color: '#c2410c', fontWeight: 700 }}>
+                            mercadopago.com.br/developers/panel/app
+                          </a>{' '}
+                          com a conta bancária/Mercado Pago da sua empresa.
+                        </li>
+                        <li>Clique em <strong>Criar aplicação</strong> (escolha <em>Pagamentos online → Checkout Transparente</em>) e ative as <strong>Credenciais de Produção</strong>.</li>
+                        <li>Copie a <strong>Public Key</strong> e o <strong>Access Token</strong> (ambos começam com <code>APP_USR-...</code>), cole nos campos abaixo e clique em <strong>Validar e Salvar Conta</strong>.</li>
+                      </ol>
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSaveStorePaymentConfig} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '0.3rem' }}>
+                          Public Key de Produção (Mercado Pago)
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                          value={storePayPublicKey}
+                          onChange={e => setStorePayPublicKey(e.target.value)}
+                          style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontFamily: 'monospace', color: '#0f172a', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '0.3rem' }}>
+                          Access Token de Produção {isConnected ? '(digite novamente para atualizar)' : '(cofre criptografado)'}
+                        </label>
+                        <div style={{ display: 'flex', gap: '0.4rem' }}>
+                          <input
+                            type={showStorePayToken ? 'text' : 'password'}
+                            required
+                            placeholder="APP_USR-0000000000000000-000000-..."
+                            value={storePayAccessToken}
+                            onChange={e => setStorePayAccessToken(e.target.value)}
+                            style={{ flex: 1, minWidth: 0, padding: '0.6rem 0.8rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontFamily: 'monospace', color: '#0f172a' }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowStorePayToken(prev => !prev)}
+                            style={{ padding: '0 0.7rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+                          >
+                            {showStorePayToken ? 'Ocultar' : 'Ver'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', marginTop: '0.15rem' }}>
+                      <span style={{ fontSize: '0.73rem', color: '#64748b' }}>
+                        Segurança: seu Access Token é validado ao vivo e salvo com criptografia <strong>AES-256-GCM</strong> em cofre privado no servidor.
+                      </span>
+                      <button
+                        type="submit"
+                        className="btn-primary"
+                        disabled={isSavingStorePay}
+                        style={{ padding: '0.6rem 1.2rem', fontSize: '0.82rem', borderRadius: '10px', flexShrink: 0 }}
+                      >
+                        {isSavingStorePay ? 'Validando no Mercado Pago...' : (isConnected ? 'Atualizar Conta Bancária' : 'Validar e Salvar Conta')}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -5824,7 +6118,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 </button>
                 <div className="mobile-hub-profile-meta">
                   <div className="mobile-hub-name">{currentUser.name}</div>
-                  <span className="mobile-hub-role-badge">{currentUser.role || 'Vendedor'}</span>
+                  <span className="mobile-hub-role-badge">Acesso Completo</span>
                   <div className="mobile-hub-email">{currentUser.email}</div>
                 </div>
               </div>
@@ -5938,12 +6232,12 @@ Tenha um dia incrível e cheio de alegrias!`);
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
               <div>
-                <h3 style={{ color: 'var(--text-secondary)', marginBottom: '1rem', marginTop: 0 }}>Em Andamento (Sem Atendimento)</h3>
+                <h3 style={{ color: 'var(--text-secondary)', marginBottom: '1rem', marginTop: 0 }}>Compras em Aberto (Aguardando Entrega / Retirada)</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1.5rem' }}>
-                  {deals.filter(d => d.source === 'vitrine' && d.shippingStatus !== 'Entregue').length === 0 ? (
-                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)', background: '#f8f9fa', borderRadius: '8px' }}>Nenhum pedido em andamento.</div>
+                  {deals.filter(d => d.source === 'vitrine' && d.shippingStatus !== 'Entregue' && d.shippingStatus !== 'Retirado na Loja').length === 0 ? (
+                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)', background: '#f8f9fa', borderRadius: '8px' }}>Nenhuma compra em aberto.</div>
                   ) : (
-                    deals.filter(d => d.source === 'vitrine' && d.shippingStatus !== 'Entregue').sort((a,b) => new Date(b.date) - new Date(a.date)).map(deal => (
+                    deals.filter(d => d.source === 'vitrine' && d.shippingStatus !== 'Entregue' && d.shippingStatus !== 'Retirado na Loja').sort((a,b) => new Date(b.date) - new Date(a.date)).map(deal => (
                       <div key={deal.id} className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', borderLeft: '4px solid var(--warning)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                           <span style={{ fontSize: '0.8rem', color: '#666' }}>{new Date(deal.date).toLocaleString()}</span>
@@ -5995,12 +6289,12 @@ Tenha um dia incrível e cheio de alegrias!`);
               </div>
 
               <div>
-                <h3 style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>Pedidos Finalizados (Entregues)</h3>
+                <h3 style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>Compras Finalizadas (Entregues / Retiradas)</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1.5rem' }}>
-                  {deals.filter(d => d.source === 'vitrine' && d.shippingStatus === 'Entregue').length === 0 ? (
-                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)', background: '#f8f9fa', borderRadius: '8px' }}>Nenhum pedido finalizado.</div>
+                  {deals.filter(d => d.source === 'vitrine' && (d.shippingStatus === 'Entregue' || d.shippingStatus === 'Retirado na Loja')).length === 0 ? (
+                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)', background: '#f8f9fa', borderRadius: '8px' }}>Nenhuma compra finalizada.</div>
                   ) : (
-                    deals.filter(d => d.source === 'vitrine' && d.shippingStatus === 'Entregue').sort((a,b) => new Date(b.date) - new Date(a.date)).map(deal => (
+                    deals.filter(d => d.source === 'vitrine' && (d.shippingStatus === 'Entregue' || d.shippingStatus === 'Retirado na Loja')).sort((a,b) => new Date(b.date) - new Date(a.date)).map(deal => (
                       <div key={deal.id} className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', borderLeft: '4px solid var(--success)', opacity: 0.85 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                           <span style={{ fontSize: '0.8rem', color: '#666' }}>{new Date(deal.date).toLocaleString()}</span>
@@ -8486,626 +8780,117 @@ Tenha um dia incrível e cheio de alegrias!`);
 
         {activeTab === 'sistema' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-            {/* Identidade Visual (Logo Própria) e Modos de Entrega / Retirada na Loja */}
-            {isManager && (
-              <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '12px' }}>
-                <h3 style={{ margin: '0 0 0.3rem 0', color: '#0f172a' }}>Logo da Loja e Modo de Retirada / Entrega</h3>
-                <p style={{ margin: '0 0 1rem 0', fontSize: '0.83rem', color: '#64748b' }}>
-                  Personalize sua loja online (<strong>{activeCompanyRecord?.name || currentUser.company}</strong>) com a sua própria logo e defina se o cliente pode receber em casa e/ou apenas retirar no balcão.
-                </p>
+            {/* Identidade Visual (Logo da Loja) e Calculadora de Frete por Distância */}
+            <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '12px' }}>
+              <h3 style={{ margin: '0 0 0.3rem 0', color: '#0f172a' }}>Logo da Loja e Calculadora de Frete por Distância</h3>
+              <p style={{ margin: '0 0 1rem 0', fontSize: '0.83rem', color: '#64748b' }}>
+                Personalize a logo exibida na vitrine da <strong>{activeCompanyRecord?.name || currentUser.company}</strong> e configure a tabela de frete por quilometragem (CEP → Km). As configurações de e-mail oficial, modos de entrega/retirada, link exclusivo e conta bancária ficam em <strong>Meu Perfil</strong>.
+              </p>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1.1rem', alignItems: 'start' }}>
-                  {/* Logo Própria */}
-                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', alignItems: 'center', gap: '0.9rem', flexWrap: 'wrap' }}>
-                    <img
-                      src={activeCompanyRecord?.logoUrl || logo}
-                      alt="Logo da loja"
-                      style={{ width: '68px', height: '68px', borderRadius: '12px', objectFit: 'cover', border: '1px solid #cbd5e1', background: '#ffffff' }}
-                    />
-                    <div style={{ flex: 1, minWidth: '160px' }}>
-                      <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Logo exibida na Loja Online</div>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.55rem' }}>PNG ou JPG quadrado (aparece no topo da vitrine e no app)</div>
-                      <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <label className="btn-primary" style={{ padding: '0.42rem 0.85rem', fontSize: '0.78rem', cursor: 'pointer', display: 'inline-block' }}>
-                          {isSavingStorePrefs ? 'Salvando...' : 'Enviar Logo da Loja'}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            style={{ display: 'none' }}
-                            onChange={(e) => handleStoreLogoFileChange(e.target.files?.[0])}
-                          />
-                        </label>
-                        {activeCompanyRecord?.logoUrl && (
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ padding: '0.42rem 0.75rem', fontSize: '0.78rem' }}
-                            onClick={() => handleSaveStorePrefs({ logoUrl: '' })}
-                          >
-                            Restaurar Padrão
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Modos de Entrega vs Retirada na Loja */}
-                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Modos de Recebimento na Loja Online</div>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: '#1e293b' }}>
+              {/* Logo Própria */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', alignItems: 'center', gap: '0.9rem', flexWrap: 'wrap' }}>
+                <img
+                  src={activeCompanyRecord?.logoUrl || logo}
+                  alt="Logo da loja"
+                  style={{ width: '68px', height: '68px', borderRadius: '12px', objectFit: 'cover', border: '1px solid #cbd5e1', background: '#ffffff' }}
+                />
+                <div style={{ flex: 1, minWidth: '180px' }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Logo exibida na Loja Online</div>
+                  <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.55rem' }}>PNG ou JPG quadrado (aparece no topo da vitrine e no app)</div>
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <label className="btn-primary" style={{ padding: '0.42rem 0.85rem', fontSize: '0.78rem', cursor: 'pointer', display: 'inline-block' }}>
+                      {isSavingStorePrefs ? 'Salvando...' : 'Enviar Logo da Loja'}
                       <input
-                        type="checkbox"
-                        checked={activeCompanyRecord?.allowDelivery !== false}
-                        onChange={(e) => {
-                          const nextDelivery = e.target.checked;
-                          const nextPickup = !nextDelivery ? true : (activeCompanyRecord?.allowPickup !== false);
-                          handleSaveStorePrefs({ allowDelivery: nextDelivery, allowPickup: nextPickup });
-                        }}
-                        style={{ width: '17px', height: '17px' }}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => handleStoreLogoFileChange(e.target.files?.[0])}
                       />
-                      <span>Fazemos entrega em domicílio (Frete / Delivery)</span>
                     </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: '#15803d' }}>
-                      <input
-                        type="checkbox"
-                        checked={activeCompanyRecord?.allowPickup !== false}
-                        onChange={(e) => {
-                          const nextPickup = e.target.checked;
-                          const nextDelivery = !nextPickup ? true : (activeCompanyRecord?.allowDelivery !== false);
-                          handleSaveStorePrefs({ allowPickup: nextPickup, allowDelivery: nextDelivery });
-                        }}
-                        style={{ width: '17px', height: '17px' }}
-                      />
-                      <span>Permitir Retirada na Loja (Grátis no balcão — funciona mesmo sem entrega!)</span>
-                    </label>
-                    <div style={{ display: 'flex', gap: '0.45rem', marginTop: '0.2rem' }}>
-                      <input
-                        type="text"
-                        placeholder="Instruções de retirada (ex: Seg a Sáb, 08h às 18h no balcão)"
-                        value={pickupInstructionsDraft || activeCompanyRecord?.pickupInstructions || ''}
-                        onChange={(e) => setPickupInstructionsDraft(e.target.value)}
-                        style={{ flex: 1, padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', background: '#ffffff' }}
-                      />
+                    {activeCompanyRecord?.logoUrl && (
                       <button
                         type="button"
                         className="btn-secondary"
-                        disabled={isSavingStorePrefs}
-                        style={{ padding: '0.45rem 0.8rem', fontSize: '0.78rem', fontWeight: 700 }}
-                        onClick={async () => {
-                          await handleSaveStorePrefs({ pickupInstructions: (pickupInstructionsDraft || activeCompanyRecord?.pickupInstructions || '').trim() });
-                          alert('Instruções de retirada salvas!');
-                        }}
+                        style={{ padding: '0.42rem 0.75rem', fontSize: '0.78rem' }}
+                        onClick={() => handleSaveStorePrefs({ logoUrl: '' })}
                       >
-                        Salvar
+                        Restaurar Padrão
                       </button>
-                    </div>
+                    )}
                   </div>
                 </div>
+              </div>
 
-                  <div style={{ marginTop: '1rem', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
+              {/* Calculadora de Frete por Distância (CEP -> km) */}
+              {(() => {
+                const cfg = shippingCfgDraft || {
+                  storeZip: activeCompanyRecord?.storeZip || '64000-020',
+                  shippingBaseFee: activeCompanyRecord?.shippingBaseFee ?? 6,
+                  shippingPricePerKm: activeCompanyRecord?.shippingPricePerKm ?? 1.5,
+                  shippingMaxKm: activeCompanyRecord?.shippingMaxKm ?? 30,
+                  freeShippingAbove: activeCompanyRecord?.freeShippingAbove ?? 250,
+                };
+                const sample5km = Number(cfg.shippingBaseFee || 0) + 5 * Number(cfg.shippingPricePerKm || 0);
+                return (
+                  <div style={{ marginTop: '1rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
                       <div>
-                        <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#9a3412' }}>E-mail Oficial da Empresa (Recebe Suporte e Cancelamentos)</div>
-                        <div style={{ fontSize: '0.76rem', color: '#7c2d12' }}>
-                          Todas as mensagens enviadas pelos clientes no Suporte da loja são encaminhadas diretamente para este e-mail.
+                        <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>Calculadora de Frete por Distância (CEP → Km)</div>
+                        <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                          Quando o cliente digitar o CEP dele na loja, o servidor calcula a quilometragem real até o CEP da loja e aplica a sua tabela automaticamente.
                         </div>
                       </div>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 700, background: '#ffffff', color: '#c2410c', padding: '0.2rem 0.65rem', borderRadius: '999px', border: '1px solid #fdba74' }}>
-                        Atual: {activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || currentUser?.companyEmail || currentUser?.email || 'Não definido'}
+                      <span style={{ fontSize: '0.76rem', fontWeight: 700, background: '#fff7ed', color: '#c2410c', padding: '0.25rem 0.65rem', borderRadius: '999px', border: '1px solid #fed7aa' }}>
+                        Exemplo 5 km: R$ {sample5km.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <input
-                        type="email"
-                        placeholder="Ex: atendimento@resendeautopecas.com.br ou seu e-mail"
-                        value={storeSupportEmailDraft || activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || ''}
-                        onChange={e => setStoreSupportEmailDraft(e.target.value)}
-                        style={{ flex: '1 1 240px', padding: '0.55rem 0.8rem', borderRadius: '8px', border: '1px solid #fdba74', background: '#ffffff', fontSize: '0.84rem' }}
-                      />
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.65rem' }}>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label style={{ fontSize: '0.76rem' }}>CEP da Loja</label>
+                        <input type="text" maxLength={9} placeholder="64000-020" value={cfg.storeZip} onChange={e => setShippingCfgDraft({ ...cfg, storeZip: e.target.value })} style={{ background: '#fff' }} />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label style={{ fontSize: '0.76rem' }}>Taxa Base (R$)</label>
+                        <input type="number" step="0.50" min="0" value={cfg.shippingBaseFee} onChange={e => setShippingCfgDraft({ ...cfg, shippingBaseFee: Number(e.target.value) })} style={{ background: '#fff' }} />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label style={{ fontSize: '0.76rem' }}>Valor por Km (R$)</label>
+                        <input type="number" step="0.10" min="0" value={cfg.shippingPricePerKm} onChange={e => setShippingCfgDraft({ ...cfg, shippingPricePerKm: Number(e.target.value) })} style={{ background: '#fff' }} />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label style={{ fontSize: '0.76rem' }}>Raio Máximo (km)</label>
+                        <input type="number" min="1" value={cfg.shippingMaxKm} onChange={e => setShippingCfgDraft({ ...cfg, shippingMaxKm: Number(e.target.value) })} style={{ background: '#fff' }} />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label style={{ fontSize: '0.76rem' }}>Grátis acima de (R$)</label>
+                        <input type="number" step="1" min="0" value={cfg.freeShippingAbove} onChange={e => setShippingCfgDraft({ ...cfg, freeShippingAbove: Number(e.target.value) })} style={{ background: '#fff' }} />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.75rem' }}>
                       <button
                         type="button"
                         className="btn-primary"
                         disabled={isSavingStorePrefs}
-                        style={{ padding: '0.5rem 1rem', fontSize: '0.82rem' }}
+                        style={{ padding: '0.5rem 1.05rem', fontSize: '0.82rem' }}
                         onClick={async () => {
-                          const clean = (storeSupportEmailDraft || activeCompanyRecord?.supportEmail || activeCompanyRecord?.email || '').trim().toLowerCase();
-                          if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
-                            alert('Informe um endereço de e-mail válido da empresa.');
-                            return;
-                          }
-                          await handleSaveStorePrefs({ supportEmail: clean, email: clean });
-                          setStoreSupportEmailDraft(clean);
-                          alert(`E-mail oficial da empresa salvo (${clean})! A partir de agora todos os chamados e cancelamentos da loja vão para este e-mail.`);
+                          await handleSaveStorePrefs({
+                            storeZip: String(cfg.storeZip || '').trim(),
+                            shippingBaseFee: Number(cfg.shippingBaseFee || 0),
+                            shippingPricePerKm: Number(cfg.shippingPricePerKm || 0),
+                            shippingMaxKm: Number(cfg.shippingMaxKm || 30),
+                            freeShippingAbove: Number(cfg.freeShippingAbove || 0),
+                          });
+                          setShippingCfgDraft(null);
+                          alert('Tabela de frete por distância salva! A calculadora da loja já está usando os novos valores.');
                         }}
                       >
-                        Salvar E-mail da Empresa
+                        Salvar Tabela de Frete
                       </button>
                     </div>
                   </div>
-
-                  {/* Calculadora de Frete por Distância (CEP -> km) */}
-                {(() => {
-                  const cfg = shippingCfgDraft || {
-                    storeZip: activeCompanyRecord?.storeZip || '64000-020',
-                    shippingBaseFee: activeCompanyRecord?.shippingBaseFee ?? 6,
-                    shippingPricePerKm: activeCompanyRecord?.shippingPricePerKm ?? 1.5,
-                    shippingMaxKm: activeCompanyRecord?.shippingMaxKm ?? 30,
-                    freeShippingAbove: activeCompanyRecord?.freeShippingAbove ?? 250,
-                  };
-                  const sample5km = Number(cfg.shippingBaseFee || 0) + 5 * Number(cfg.shippingPricePerKm || 0);
-                  return (
-                    <div style={{ marginTop: '1rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                        <div>
-                          <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>Calculadora de Frete por Distância (CEP → Km)</div>
-                          <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                            Quando o cliente digitar o CEP dele na loja, o servidor calcula a quilometragem real até o CEP da loja e aplica a sua tabela automaticamente.
-                          </div>
-                        </div>
-                        <span style={{ fontSize: '0.76rem', fontWeight: 700, background: '#fff7ed', color: '#c2410c', padding: '0.25rem 0.65rem', borderRadius: '999px', border: '1px solid #fed7aa' }}>
-                          Exemplo 5 km: R$ {sample5km.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.65rem' }}>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label style={{ fontSize: '0.76rem' }}>CEP da Loja</label>
-                          <input type="text" maxLength={9} placeholder="64000-020" value={cfg.storeZip} onChange={e => setShippingCfgDraft({ ...cfg, storeZip: e.target.value })} style={{ background: '#fff' }} />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label style={{ fontSize: '0.76rem' }}>Taxa Base (R$)</label>
-                          <input type="number" step="0.50" min="0" value={cfg.shippingBaseFee} onChange={e => setShippingCfgDraft({ ...cfg, shippingBaseFee: Number(e.target.value) })} style={{ background: '#fff' }} />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label style={{ fontSize: '0.76rem' }}>Valor por Km (R$)</label>
-                          <input type="number" step="0.10" min="0" value={cfg.shippingPricePerKm} onChange={e => setShippingCfgDraft({ ...cfg, shippingPricePerKm: Number(e.target.value) })} style={{ background: '#fff' }} />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label style={{ fontSize: '0.76rem' }}>Raio Máximo (km)</label>
-                          <input type="number" min="1" value={cfg.shippingMaxKm} onChange={e => setShippingCfgDraft({ ...cfg, shippingMaxKm: Number(e.target.value) })} style={{ background: '#fff' }} />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label style={{ fontSize: '0.76rem' }}>Grátis acima de (R$)</label>
-                          <input type="number" step="1" min="0" value={cfg.freeShippingAbove} onChange={e => setShippingCfgDraft({ ...cfg, freeShippingAbove: Number(e.target.value) })} style={{ background: '#fff' }} />
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.75rem' }}>
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          disabled={isSavingStorePrefs}
-                          style={{ padding: '0.5rem 1.05rem', fontSize: '0.82rem' }}
-                          onClick={async () => {
-                            await handleSaveStorePrefs({
-                              storeZip: String(cfg.storeZip || '').trim(),
-                              shippingBaseFee: Number(cfg.shippingBaseFee || 0),
-                              shippingPricePerKm: Number(cfg.shippingPricePerKm || 0),
-                              shippingMaxKm: Number(cfg.shippingMaxKm || 30),
-                              freeShippingAbove: Number(cfg.freeShippingAbove || 0),
-                            });
-                            setShippingCfgDraft(null);
-                            alert('Tabela de frete por distância salva! A calculadora da loja já está usando os novos valores.');
-                          }}
-                        >
-                          Salvar Tabela de Frete
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
-            {/* Painel de Equipe e Membros */}
-            {isAdmin && (
-              <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.9rem' }}>
-                  <div>
-                    <h3 style={{ margin: 0, color: 'var(--text-primary)' }}>Equipe, Cargos e Aprovações</h3>
-                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                      Veja todos os vendedores e gestores de <strong>{currentUser.company}</strong> e defina quem é <strong>Vendedor</strong>, <strong>Subadministrador</strong> ou <strong>Administrador</strong>.
-                    </p>
-                  </div>
-                  {pendingApprovals.length > 0 && (
-                    <span style={{ background: '#fee2e2', color: '#991b1b', padding: '0.25rem 0.7rem', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 700 }}>
-                      {pendingApprovals.length} pendente(s)
-                    </span>
-                  )}
-                </div>
-
-                {/* Legenda clara das permissões por cargo */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.6rem', marginBottom: '1rem', fontSize: '0.75rem' }}>
-                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.75rem' }}>
-                    <strong style={{ color: '#334155' }}>Vendedor:</strong> <span style={{ color: '#64748b' }}>Produtos, Estoque, Movimentações, Compras, Vendas/CRM, Pedidos e Chat.</span>
-                  </div>
-                  <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '0.6rem 0.75rem' }}>
-                    <strong style={{ color: '#1d4ed8' }}>Subadministrador:</strong> <span style={{ color: '#3b82f6' }}>Tudo do Vendedor + Relatórios, Curva ABC, Exportação Excel/PDF e links da loja.</span>
-                  </div>
-                  <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '10px', padding: '0.6rem 0.75rem' }}>
-                    <strong style={{ color: '#c2410c' }}>Administrador:</strong> <span style={{ color: '#9a3412' }}>Controle total: Relatórios, Equipe/Cargos, Planos, Links e Troca de e-mail de clientes.</span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  {teamUsers.map(member => {
-                    const isSelf = (member.email || member.id).toLowerCase() === (currentUser.email || '').toLowerCase();
-                    const isPending = member.approved === false;
-                    const memberRole = member.role || 'Vendedor';
-                    const roleBadgeStyle = memberRole === 'Administrador'
-                      ? { background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' }
-                      : memberRole === 'Subadministrador'
-                        ? { background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }
-                        : { background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' };
-                    return (
-                      <div
-                        key={member.id}
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '0.75rem',
-                          padding: '0.9rem 1rem',
-                          borderRadius: '12px',
-                          background: isPending ? '#fff7ed' : '#f8fafc',
-                          border: `1px solid ${isPending ? 'rgba(255,146,28,0.4)' : '#e2e8f0'}`,
-                        }}
-                      >
-                        <div style={{ minWidth: '180px', flex: 1 }}>
-                          <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#111827', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                            <span>{member.name}</span>
-                            <span style={{ fontSize: '0.69rem', padding: '0.12rem 0.5rem', borderRadius: '999px', fontWeight: 700, ...roleBadgeStyle }}>
-                              {memberRole}
-                            </span>
-                            {isSelf && <span style={{ fontSize: '0.7rem', background: '#e0f2fe', color: '#0369a1', padding: '0.1rem 0.45rem', borderRadius: '999px' }}>Você</span>}
-                            {isPending ? (
-                              <span style={{ fontSize: '0.7rem', background: '#ffedd5', color: '#c2410c', padding: '0.1rem 0.5rem', borderRadius: '999px', fontWeight: 700 }}>Aguardando Aprovação</span>
-                            ) : (
-                              <span style={{ fontSize: '0.7rem', background: '#dcfce7', color: '#166534', padding: '0.1rem 0.5rem', borderRadius: '999px', fontWeight: 700 }}>Ativo</span>
-                            )}
-                          </div>
-                          <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>
-                            {member.email} {member.phone ? `• ${member.phone}` : ''}
-                          </div>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          {!isSelf && (
-                            <select
-                              value={memberRole}
-                              onChange={e => handleChangeMemberRole(member.id, e.target.value)}
-                              style={{ padding: '0.4rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.8rem', fontWeight: 600 }}
-                            >
-                              <option value="Vendedor">Vendedor</option>
-                              <option value="Subadministrador">Subadministrador</option>
-                              <option value="Administrador">Administrador</option>
-                            </select>
-                          )}
-                          {isPending ? (
-                            <button
-                              type="button"
-                              className="btn-primary"
-                              style={{ padding: '0.42rem 0.85rem', fontSize: '0.8rem', borderRadius: '8px' }}
-                              onClick={() => handleApproveMember(member.id, true)}
-                            >
-                              Aprovar
-                            </button>
-                          ) : (
-                            !isSelf && (
-                              <button
-                                type="button"
-                                className="btn-secondary"
-                                style={{ padding: '0.42rem 0.75rem', fontSize: '0.78rem', borderRadius: '8px' }}
-                                onClick={() => handleApproveMember(member.id, false)}
-                              >
-                                Suspender
-                              </button>
-                            )
-                          )}
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              className="btn-danger"
-                              style={{ padding: '0.42rem 0.75rem', fontSize: '0.78rem', borderRadius: '8px' }}
-                              onClick={() => handleRemoveMember(member.id)}
-                            >
-                              Remover
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {teamUsers.length === 0 && (
-                    <div style={{ fontSize: '0.85rem', color: '#64748b' }}>Nenhum outro membro cadastrado nesta empresa.</div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Links Exclusivos & Subdomínio da Loja — exclusivo Administrador */}
-            {isAdmin && (() => {
-              const currentSlug = effectiveCompanySlug || 'minha-loja';
-              const storeDirectUrl = `https://${currentSlug}.geste.app.br`;
-              const teamDirectUrl = `https://adm.geste.app.br/?empresa=${currentSlug}`;
-              const customSubdomain = `${currentSlug}.geste.app.br`;
-              return (
-                <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.85rem' }}>
-                    <div>
-                      <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
-                        Links Exclusivos e Subdomínio da Sua Loja
-                      </h3>
-                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                        Compartilhe seu link no Instagram/WhatsApp para seus clientes entrarem direto na <strong>{currentUser.company}</strong> sem ver outras lojas — e o link exclusivo da sua equipe para novos vendedores.
-                      </p>
-                    </div>
-                    {copiedLinkMsg && (
-                      <span style={{ background: '#dcfce7', color: '#166534', padding: '0.28rem 0.7rem', borderRadius: '999px', fontSize: '0.76rem', fontWeight: 700 }}>
-                        {copiedLinkMsg}
-                      </span>
-                    )}
-                  </div>
-
-                  <form onSubmit={handleSaveCompanySlug} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center', marginBottom: '1rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', flex: '1 1 240px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', overflow: 'hidden' }}>
-                      <input
-                        type="text"
-                        value={storeSlugDraft}
-                        onChange={e => setStoreSlugDraft(slugifyStoreName(e.target.value))}
-                        placeholder="ex: minha-loja"
-                        style={{ flex: 1, border: 'none', background: 'transparent', padding: '0.6rem 0.85rem', fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', outline: 'none' }}
-                      />
-                      <span style={{ padding: '0.6rem 0.8rem', background: '#f1f5f9', borderLeft: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
-                        .geste.app.br
-                      </span>
-                    </div>
-                    <button
-                      type="submit"
-                      className="btn-primary"
-                      disabled={isSavingSlug}
-                      style={{ padding: '0.6rem 1.1rem', fontSize: '0.82rem', borderRadius: '10px', flexShrink: 0 }}
-                    >
-                      {isSavingSlug ? 'Salvando...' : 'Salvar Endereço'}
-                    </button>
-                  </form>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem' }}>
-                    <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.9rem 1rem' }}>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#c2410c' }}>
-                        Link da Loja Online (Bio do Instagram / Clientes)
-                      </div>
-                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', wordBreak: 'break-all', margin: '0.35rem 0 0.65rem' }}>
-                        {storeDirectUrl}
-                      </div>
-                      <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ padding: '0.4rem 0.85rem', fontSize: '0.76rem', borderRadius: '8px' }}
-                          onClick={() => handleCopyExclusiveLink(storeDirectUrl, 'Link da Loja')}
-                        >
-                          Copiar Link da Loja
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '0.4rem 0.8rem', fontSize: '0.76rem', borderRadius: '8px', background: '#ffffff' }}
-                          onClick={() => window.open(storeDirectUrl, '_blank')}
-                        >
-                          Abrir Loja
-                        </button>
-                      </div>
-                    </div>
-
-                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.9rem 1rem' }}>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569' }}>
-                        Link Exclusivo da Equipe (Cadastro de Vendedores)
-                      </div>
-                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', wordBreak: 'break-all', margin: '0.35rem 0 0.65rem' }}>
-                        {teamDirectUrl}
-                      </div>
-                      <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '0.4rem 0.85rem', fontSize: '0.76rem', borderRadius: '8px', background: '#ffffff' }}
-                          onClick={() => handleCopyExclusiveLink(teamDirectUrl, 'Link da Equipe')}
-                        >
-                          Copiar Link da Equipe
-                        </button>
-                        <span style={{ fontSize: '0.71rem', color: '#64748b' }}>
-                          Subdomínio pronto: <strong>{customSubdomain}</strong>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Recebimentos & Conta Bancária da Loja (Mercado Pago Multi-Tenant) — exclusivo Administrador */}
-            {isAdmin && (() => {
-              const isConnected = !!tenantCompanyRecord?.mpConfigured;
-              const isSandbox = !!tenantCompanyRecord?.mpIsSandbox;
-              const holderName = tenantCompanyRecord?.mpAccountHolder || '';
-              const tokenHint = tenantCompanyRecord?.mpTokenHint || '';
-              const savedPk = tenantCompanyRecord?.mpPublicKey || '';
-              const updatedAtLabel = tenantCompanyRecord?.mpUpdatedAt
-                ? new Date(tenantCompanyRecord.mpUpdatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-                : '';
-
-              return (
-                <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.9rem' }}>
-                    <div>
-                      <h3 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
-                        Recebimentos e Conta Bancária da Loja (PIX e Cartão)
-                      </h3>
-                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                        Conecte a conta Mercado Pago da <strong>{currentUser.company}</strong> para receber o valor das vendas da sua loja online diretamente na sua própria conta, sem mexer em código.
-                      </p>
-                    </div>
-                    <span
-                      style={{
-                        background: isConnected ? (isSandbox ? '#fef3c7' : '#dcfce7') : '#f1f5f9',
-                        color: isConnected ? (isSandbox ? '#92400e' : '#166534') : '#475569',
-                        border: `1px solid ${isConnected ? (isSandbox ? '#fde68a' : '#bbf7d0') : '#e2e8f0'}`,
-                        padding: '0.3rem 0.75rem',
-                        borderRadius: '999px',
-                        fontSize: '0.75rem',
-                        fontWeight: 800,
-                        whiteSpace: 'nowrap'
-                      }}
-                    >
-                      {isConnected
-                        ? (isSandbox ? 'Conta Própria (Modo Teste)' : 'Conta Própria Conectada')
-                        : 'Conta Padrão da Plataforma'}
-                    </span>
-                  </div>
-
-                  {isConnected && (
-                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.85rem 1rem', marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                      <div style={{ fontSize: '0.8rem', color: '#14532d', lineHeight: 1.55 }}>
-                        <div><strong>Titular validado:</strong> {holderName || 'Conta Mercado Pago'}</div>
-                        <div style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: '#166534' }}>
-                          Access Token no cofre: <strong>{tokenHint || 'Protegido (AES-256)'}</strong>
-                        </div>
-                        {savedPk && (
-                          <div style={{ fontFamily: 'monospace', fontSize: '0.73rem', color: '#166534', wordBreak: 'break-all' }}>
-                            Public Key ativa: {savedPk}
-                          </div>
-                        )}
-                        {updatedAtLabel && (
-                          <div style={{ fontSize: '0.72rem', color: '#15803d', marginTop: '0.15rem' }}>
-                            Última atualização: {updatedAtLabel}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isSavingStorePay}
-                        onClick={handleRemoveStorePaymentConfig}
-                        style={{
-                          padding: '0.45rem 0.85rem',
-                          borderRadius: '8px',
-                          border: '1px solid #fecaca',
-                          background: '#ffffff',
-                          color: '#b91c1c',
-                          fontSize: '0.76rem',
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        Desconectar Conta
-                      </button>
-                    </div>
-                  )}
-
-                  {storePayFeedback && (
-                    <div
-                      style={{
-                        marginBottom: '0.9rem',
-                        padding: '0.7rem 0.9rem',
-                        borderRadius: '10px',
-                        fontSize: '0.8rem',
-                        fontWeight: 600,
-                        background: storePayFeedback.type === 'success' ? '#dcfce7' : '#fef2f2',
-                        color: storePayFeedback.type === 'success' ? '#166534' : '#b91c1c',
-                        border: `1px solid ${storePayFeedback.type === 'success' ? '#bbf7d0' : '#fecaca'}`
-                      }}
-                    >
-                      {storePayFeedback.text}
-                    </div>
-                  )}
-
-                  <div style={{ marginBottom: '0.95rem' }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowMpGuide(prev => !prev)}
-                      style={{
-                        background: '#fff7ed',
-                        border: '1px solid #fed7aa',
-                        color: '#c2410c',
-                        borderRadius: '8px',
-                        padding: '0.42rem 0.8rem',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {showMpGuide ? 'Ocultar passo a passo' : 'Como obter minhas chaves no Mercado Pago?'}
-                    </button>
-                    {showMpGuide && (
-                      <ol style={{ margin: '0.65rem 0 0', padding: '0.8rem 1rem 0.8rem 1.85rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', fontSize: '0.78rem', color: '#334155', lineHeight: 1.6 }}>
-                        <li>
-                          Acesse{' '}
-                          <a href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noreferrer" style={{ color: '#c2410c', fontWeight: 700 }}>
-                            mercadopago.com.br/developers/panel/app
-                          </a>{' '}
-                          com a conta bancária/Mercado Pago da sua empresa.
-                        </li>
-                        <li>Clique em <strong>Criar aplicação</strong> (escolha <em>Pagamentos online → Checkout Transparente</em>) e ative as <strong>Credenciais de Produção</strong>.</li>
-                        <li>Copie a <strong>Public Key</strong> e o <strong>Access Token</strong> (ambos começam com <code>APP_USR-...</code>), cole nos campos abaixo e clique em <strong>Validar e Salvar Conta</strong>.</li>
-                      </ol>
-                    )}
-                  </div>
-
-                  <form onSubmit={handleSaveStorePaymentConfig} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
-                      <div>
-                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '0.3rem' }}>
-                          Public Key de Produção (Mercado Pago)
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                          value={storePayPublicKey}
-                          onChange={e => setStorePayPublicKey(e.target.value)}
-                          style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontFamily: 'monospace', color: '#0f172a', boxSizing: 'border-box' }}
-                        />
-                      </div>
-                      <div>
-                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '0.3rem' }}>
-                          Access Token de Produção {isConnected ? '(digite novamente para atualizar)' : '(cofre criptografado)'}
-                        </label>
-                        <div style={{ display: 'flex', gap: '0.4rem' }}>
-                          <input
-                            type={showStorePayToken ? 'text' : 'password'}
-                            required
-                            placeholder="APP_USR-0000000000000000-000000-..."
-                            value={storePayAccessToken}
-                            onChange={e => setStorePayAccessToken(e.target.value)}
-                            style={{ flex: 1, minWidth: 0, padding: '0.6rem 0.8rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontFamily: 'monospace', color: '#0f172a' }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowStorePayToken(prev => !prev)}
-                            style={{ padding: '0 0.7rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
-                          >
-                            {showStorePayToken ? 'Ocultar' : 'Ver'}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', marginTop: '0.15rem' }}>
-                      <span style={{ fontSize: '0.73rem', color: '#64748b' }}>
-                        Segurança: seu Access Token é validado ao vivo e salvo com criptografia <strong>AES-256-GCM</strong> em cofre privado no servidor (invisível para clientes e vendedores).
-                      </span>
-                      <button
-                        type="submit"
-                        className="btn-primary"
-                        disabled={isSavingStorePay}
-                        style={{ padding: '0.6rem 1.2rem', fontSize: '0.82rem', borderRadius: '10px', flexShrink: 0 }}
-                      >
-                        {isSavingStorePay ? 'Validando no Mercado Pago...' : (isConnected ? 'Atualizar Conta Bancária' : 'Validar e Salvar Conta')}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              );
-            })()}
+                );
+              })()}
+            </div>
 
           <div className="glass-panel" style={{ padding: '1.35rem', borderRadius: '1rem', minHeight: '560px' }}>
             {(() => {
@@ -9115,6 +8900,25 @@ Tenha um dia incrível e cheio de alegrias!`);
                 const d = String(rawCnpj || '').replace(/\D/g, '');
                 if (!myCnpjDigits) return true;
                 return d === myCnpjDigits;
+              };
+
+              // Classifica cada pedido de cliente em: 'aberto' (não entregue/retirado), 'finalizada' (entregue/retirado) ou 'cancelada'
+              const getPurchaseStage = (deal) => {
+                const st = String(deal?.status || '').trim().toLowerCase();
+                const ship = String(deal?.shippingStatus || '').trim().toLowerCase();
+                if (st === 'perdido' || st === 'cancelado' || ship.includes('cancel')) return 'cancelada';
+                if (
+                  ship === 'entregue' ||
+                  ship === 'retirado' ||
+                  ship === 'retirado na loja' ||
+                  ship === 'finalizado' ||
+                  ship === 'concluído' ||
+                  ship === 'concluido' ||
+                  (deal?.source !== 'vitrine' && st === 'fechado' && !ship)
+                ) {
+                  return 'finalizada';
+                }
+                return 'aberto';
               };
 
               const extractMonthKey = (rawDate) => {
@@ -9135,7 +8939,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 return extractMonthKey(rawDate) === sistemaMonthFilter;
               };
 
-              // 1. Clientes EXCLUSIVOS desta empresa
+              // 1. Clientes EXCLUSIVOS desta empresa (com contagem de Compras em Aberto vs Finalizadas)
               const customerMap = new Map();
               customers
                 .filter(c => !c.cnpj || belongsToMyCompany(c.cnpj))
@@ -9159,33 +8963,35 @@ Tenha um dia incrível e cheio de alegrias!`);
                 });
 
               const allCustomersRecords = Array.from(customerMap.values()).map(c => {
-                const customerOrdersCount = deals.filter(d =>
+                const cDeals = deals.filter(d =>
                   belongsToMyCompany(d.companyCnpj) && (
                     (c.uid && d.customerUid === c.uid) ||
                     (c.email && (d.customerEmail || '').toLowerCase() === c.email.toLowerCase()) ||
                     (c.name && (d.client || '').toLowerCase() === c.name.toLowerCase())
                   )
-                ).length;
-                return { ...c, _ordersCount: customerOrdersCount };
+                );
+                const openCount = cDeals.filter(d => getPurchaseStage(d) === 'aberto').length;
+                const finalizedCount = cDeals.filter(d => getPurchaseStage(d) === 'finalizada').length;
+                return { ...c, _ordersCount: cDeals.length, _openCount: openCount, _finalizedCount: finalizedCount };
               }).sort((a, b) => new Date(b._dateRef || 0).getTime() - new Date(a._dateRef || 0).getTime());
 
-              // 2. Vendas / Pedidos EXCLUSIVOS desta empresa (Kanban de Vendas + Loja)
+              // 2. Vendas / Pedidos EXCLUSIVOS desta empresa (classificados em Aberto / Finalizada / Cancelada)
               const allDealRecords = deals
                 .filter(d => belongsToMyCompany(d.companyCnpj))
-                .map(d => ({ ...d, _recordType: 'pedido', _origin: 'firebase', _dateRef: d.date || d.createdAt || '' }))
+                .map(d => ({
+                  ...d,
+                  _recordType: 'pedido',
+                  _purchaseStage: getPurchaseStage(d),
+                  _origin: 'firebase',
+                  _dateRef: d.date || d.createdAt || '',
+                }))
                 .sort((a, b) => new Date(b._dateRef || 0).getTime() - new Date(a._dateRef || 0).getTime());
 
-              // 3. Compras EXCLUSIVAS desta empresa (Kanban de Compras / Reposição)
+              // 3. Compras Fornecedores EXCLUSIVAS desta empresa (Kanban de Compras / Reposição)
               const allPurchaseRecords = (orders || [])
                 .filter(o => !o.companyCnpj || belongsToMyCompany(o.companyCnpj))
                 .map(o => ({ ...o, _recordType: 'compra', _origin: 'firebase', _dateRef: o.issueDate || o.date || '' }))
                 .sort((a, b) => new Date(b._dateRef || 0).getTime() - new Date(a._dateRef || 0).getTime());
-
-              // 4. Ordens de Serviço EXCLUSIVAS desta empresa
-              const allServiceRecords = (serviceOrders || [])
-                .filter(os => !os.companyCnpj || belongsToMyCompany(os.companyCnpj))
-                .map(os => ({ ...os, _recordType: 'servico', _origin: 'firebase', _dateRef: os.scheduledDate || os.createdAt || '' }))
-                .sort((a, b) => new Date(b.createdAt || b.scheduledDate || 0).getTime() - new Date(a.createdAt || a.scheduledDate || 0).getTime());
 
               // Gera lista de meses disponíveis (últimos 12 meses + meses com registros)
               const monthSet = new Set();
@@ -9194,7 +9000,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 const d = new Date(nowRef.getFullYear(), nowRef.getMonth() - i, 1);
                 monthSet.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
               }
-              [...allCustomersRecords, ...allDealRecords, ...allPurchaseRecords, ...allServiceRecords].forEach(r => {
+              [...allCustomersRecords, ...allDealRecords, ...allPurchaseRecords].forEach(r => {
                 const mk = extractMonthKey(r._dateRef);
                 if (mk) monthSet.add(mk);
               });
@@ -9223,6 +9029,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                   (d.customerCpf && String(d.customerCpf).toLowerCase().includes(s)) ||
                   (d.id && d.id.toLowerCase().includes(s)) ||
                   (d.status && d.status.toLowerCase().includes(s)) ||
+                  (d.shippingStatus && d.shippingStatus.toLowerCase().includes(s)) ||
                   (d.products && typeof d.products === 'string' && d.products.toLowerCase().includes(s)) ||
                   (Array.isArray(d.products) && d.products.some(p => (p.name || '').toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s)))
                 );
@@ -9240,54 +9047,38 @@ Tenha um dia incrível e cheio de alegrias!`);
                 );
               };
 
-              const matchService = (os) => {
-                if (!matchesMonth(os._dateRef)) return false;
-                if (!s) return true;
-                return (
-                  (os.customerName && os.customerName.toLowerCase().includes(s)) ||
-                  (os.osNumber && os.osNumber.toLowerCase().includes(s)) ||
-                  (os.queueTicket && os.queueTicket.toLowerCase().includes(s)) ||
-                  (os.serviceName && os.serviceName.toLowerCase().includes(s)) ||
-                  (os.productName && os.productName.toLowerCase().includes(s)) ||
-                  (os.unitName && os.unitName.toLowerCase().includes(s)) ||
-                  (os.serviceReport && os.serviceReport.toLowerCase().includes(s)) ||
-                  (os.status && os.status.toLowerCase().includes(s))
-                );
-              };
-
               const filteredCustomers = allCustomersRecords.filter(matchCustomer);
               const filteredDeals = allDealRecords.filter(matchDeal);
+              const filteredOpenDeals = filteredDeals.filter(d => d._purchaseStage === 'aberto');
+              const filteredFinalizedDeals = filteredDeals.filter(d => d._purchaseStage === 'finalizada');
               const filteredPurchases = allPurchaseRecords.filter(matchPurchase);
-              const filteredServices = allServiceRecords.filter(matchService);
 
-              const sumVendasPeriodo = filteredDeals
-                .filter(d => d.status !== 'Perdido' && d.status !== 'Cancelado')
-                .reduce((acc, d) => acc + Number(d.value || d.total || 0), 0);
+              const sumEmAbertoPeriodo = filteredOpenDeals.reduce((acc, d) => acc + Number(d.value || d.total || 0), 0);
+              const sumFinalizadasPeriodo = filteredFinalizedDeals.reduce((acc, d) => acc + Number(d.value || d.total || 0), 0);
               const sumComprasPeriodo = filteredPurchases.reduce((acc, o) => acc + Number(o.totalValue || o.total || 0), 0);
-              const sumServicosPeriodo = filteredServices
-                .filter(os => os.status !== 'Cancelada')
-                .reduce((acc, os) => acc + Number(os.totalValue || 0), 0);
 
               const displayRecords =
                 sistemaFilter === 'clientes'
                   ? filteredCustomers
-                  : sistemaFilter === 'pedidos'
-                    ? filteredDeals
-                    : sistemaFilter === 'compras'
-                      ? filteredPurchases
-                      : sistemaFilter === 'servicos'
-                        ? filteredServices
-                        : [...filteredCustomers, ...filteredDeals, ...filteredPurchases, ...filteredServices];
+                  : sistemaFilter === 'em_aberto'
+                    ? filteredOpenDeals
+                    : sistemaFilter === 'finalizadas'
+                      ? filteredFinalizedDeals
+                      : sistemaFilter === 'pedidos'
+                        ? filteredDeals
+                        : sistemaFilter === 'compras'
+                          ? filteredPurchases
+                          : [...filteredCustomers, ...filteredDeals, ...filteredPurchases];
 
               const handleExportLibraryExcel = () => {
                 const periodTag = sistemaMonthFilter === 'ALL' ? 'completo' : sistemaMonthFilter;
                 exportMultipleSheetsToExcel({
-                  'Vendas e Pedidos': filteredDeals.map(d => ({
+                  'Pedidos Clientes': filteredDeals.map(d => ({
                     Data: d._dateRef ? new Date(d._dateRef).toLocaleDateString('pt-BR') : '',
                     Protocolo: `#${String(d.id || '').slice(-6)}`,
                     Cliente: d.client || '',
-                    Status: d.status || '',
-                    Entrega: d.shippingStatus || 'Aguardando',
+                    Situacao_Compra: d._purchaseStage === 'finalizada' ? 'Compra Finalizada' : d._purchaseStage === 'cancelada' ? 'Cancelada' : 'Compra em Aberto',
+                    Entrega_Retirada: d.shippingStatus || 'Aguardando',
                     Valor_RS: Number(d.value || d.total || 0),
                     Itens: Array.isArray(d.products) ? d.products.map(p => `${p.quantity}x ${p.name}`).join(' | ') : String(d.products || ''),
                   })),
@@ -9299,26 +9090,14 @@ Tenha um dia incrível e cheio de alegrias!`);
                     Valor_Total_RS: Number(o.totalValue || 0),
                     Produtos: Array.isArray(o.products) ? o.products.map(p => `${p.quantity}x ${p.name}`).join(' | ') : '',
                   })),
-                  'Ordens de Servico': filteredServices.map(os => ({
-                    OS: os.osNumber || '',
-                    Senha: os.queueTicket || '',
-                    Data: os.scheduledDate || '',
-                    Horario: os.scheduledTime || '',
-                    Unidade: os.unitName || '',
-                    Cliente: os.customerName || '',
-                    Servico: os.serviceName || '',
-                    Material: os.productName || '',
-                    O_que_foi_feito: os.serviceReport || '',
-                    Status: os.status || '',
-                    Avaliacao: os.rating ? `${os.rating}/5` : '',
-                    Valor_RS: Number(os.totalValue || 0),
-                  })),
                   'Clientes': filteredCustomers.map(c => ({
                     Nome: c.name || '',
                     Email: c.email || '',
                     WhatsApp: c.phoneMasked || c.phone || '',
                     CPF: maskCpfDisplay(c.cpfMasked || c.cpf),
-                    Compras: c._ordersCount || 0,
+                    Compras_Em_Aberto: c._openCount || 0,
+                    Compras_Finalizadas: c._finalizedCount || 0,
+                    Total_Compras: c._ordersCount || 0,
                   })),
                 }, `biblioteca_geste_${periodTag}`);
               };
@@ -9327,10 +9106,10 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <>
                   <div style={{ marginBottom: '1.15rem', textAlign: 'center' }}>
                     <h3 style={{ margin: '0 0 0.3rem 0', color: '#0f172a', fontSize: '1.08rem', fontWeight: 800 }}>
-                      Biblioteca de Registros: Clientes, Vendas, Compras e Serviços
+                      Biblioteca de Registros: Clientes e Histórico de Compras
                     </h3>
                     <p style={{ margin: '0 0 0.9rem 0', fontSize: '0.8rem', color: '#64748b' }}>
-                      Histórico completo e filtrado por mês de tudo o que aconteceu na sua empresa — clientes, vendas, compras (Kanban) e serviços finalizados.
+                      Consulte clientes, acompanhe todas as compras <strong>em aberto</strong> (ainda não entregues ou não retiradas) e <strong>finalizadas</strong> (já entregues/retiradas), além de compras de fornecedores.
                     </p>
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', justifyContent: 'center', alignItems: 'center', maxWidth: '820px', margin: '0 auto' }}>
@@ -9354,7 +9133,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                         </svg>
                         <input
                           type="text"
-                          placeholder="Buscar cliente, fornecedor, nº OS, produto ou serviço..."
+                          placeholder="Buscar cliente, pedido, produto ou fornecedor..."
                           value={sistemaSearch}
                           onChange={e => setSistemaSearch(e.target.value)}
                           style={{
@@ -9408,33 +9187,36 @@ Tenha um dia incrível e cheio de alegrias!`);
                   {/* Resumo Financeiro do Período Selecionado */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '0.75rem', marginBottom: '1.15rem' }}>
                     <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '0.75rem 0.95rem' }}>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#9a3412' }}>Vendas ({filteredDeals.length})</div>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#9a3412' }}>Compras em Aberto ({filteredOpenDeals.length})</div>
                       <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#c2410c', marginTop: '0.15rem' }}>
-                        R$ {sumVendasPeriodo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        R$ {sumEmAbertoPeriodo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </div>
+                      <div style={{ fontSize: '0.68rem', color: '#9a3412', marginTop: '2px' }}>Aguardando entrega ou retirada</div>
+                    </div>
+                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.75rem 0.95rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#166534' }}>Compras Finalizadas ({filteredFinalizedDeals.length})</div>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#15803d', marginTop: '0.15rem' }}>
+                        R$ {sumFinalizadasPeriodo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: '0.68rem', color: '#166534', marginTop: '2px' }}>Entregues ou retiradas</div>
                     </div>
                     <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '12px', padding: '0.75rem 0.95rem' }}>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#5b21b6' }}>Compras ({filteredPurchases.length})</div>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#5b21b6' }}>Fornecedores ({filteredPurchases.length})</div>
                       <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#6d28d9', marginTop: '0.15rem' }}>
                         R$ {sumComprasPeriodo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </div>
-                    </div>
-                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.75rem 0.95rem' }}>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#166534' }}>Serviços / OS ({filteredServices.length})</div>
-                      <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#15803d', marginTop: '0.15rem' }}>
-                        R$ {sumServicosPeriodo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </div>
+                      <div style={{ fontSize: '0.68rem', color: '#5b21b6', marginTop: '2px' }}>Reposição de estoque</div>
                     </div>
                   </div>
 
                   {/* Abas de filtro da biblioteca */}
                   <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
                     {[
-                      { id: 'todos', label: 'Todos', count: filteredCustomers.length + filteredDeals.length + filteredPurchases.length + filteredServices.length },
+                      { id: 'todos', label: 'Todos', count: filteredCustomers.length + filteredDeals.length + filteredPurchases.length },
                       { id: 'clientes', label: 'Clientes', count: filteredCustomers.length },
-                      { id: 'pedidos', label: 'Vendas e Pedidos', count: filteredDeals.length },
-                      { id: 'compras', label: 'Compras', count: filteredPurchases.length },
-                      { id: 'servicos', label: 'Serviços', count: filteredServices.length },
+                      { id: 'em_aberto', label: 'Compras em Aberto', count: filteredOpenDeals.length },
+                      { id: 'finalizadas', label: 'Compras Finalizadas', count: filteredFinalizedDeals.length },
+                      { id: 'compras', label: 'Fornecedores', count: filteredPurchases.length },
                     ].map((tab) => {
                       const active = sistemaFilter === tab.id;
                       return (
@@ -9472,7 +9254,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                         <p style={{ margin: 0, fontSize: '0.85rem' }}>
                           {s || sistemaMonthFilter !== 'ALL'
                             ? 'Nenhum registro encontrado para o filtro/mês selecionado.'
-                            : 'Assim que clientes, vendas, compras ou serviços forem registrados nesta empresa, eles aparecerão aqui automaticamente.'}
+                            : 'Assim que clientes, pedidos ou compras de fornecedores forem registrados nesta loja, eles aparecerão aqui automaticamente.'}
                         </p>
                       </div>
                     ) : (
@@ -9491,9 +9273,23 @@ Tenha um dia incrível e cheio de alegrias!`);
                                         : 'Cadastro na loja'}
                                   </div>
                                 </div>
-                                <span style={{ fontSize: '0.7rem', fontWeight: 700, background: rec._ordersCount > 0 ? '#dcfce7' : '#eff6ff', color: rec._ordersCount > 0 ? '#166534' : '#1d4ed8', padding: '3px 8px', borderRadius: '999px', flexShrink: 0 }}>
-                                  {rec._ordersCount > 0 ? `${rec._ordersCount} compra(s)` : 'Cadastro Loja'}
-                                </span>
+                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem', flexShrink: 0 }}>
+                                  {rec._openCount > 0 && (
+                                    <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', padding: '2px 7px', borderRadius: '999px' }}>
+                                      {rec._openCount} em aberto
+                                    </span>
+                                  )}
+                                  {rec._finalizedCount > 0 && (
+                                    <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#dcfce7', color: '#166534', padding: '2px 7px', borderRadius: '999px' }}>
+                                      {rec._finalizedCount} finalizada(s)
+                                    </span>
+                                  )}
+                                  {rec._ordersCount === 0 && (
+                                    <span style={{ fontSize: '0.7rem', fontWeight: 700, background: '#eff6ff', color: '#1d4ed8', padding: '3px 8px', borderRadius: '999px' }}>
+                                      Cadastro Loja
+                                    </span>
+                                  )}
+                                </div>
                               </div>
 
                               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem', borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.83rem', flex: 1 }}>
@@ -9511,7 +9307,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                                 </div>
                                 {rec.piiSealed && (
                                   <div style={{ fontSize: '0.7rem', color: '#166534', fontWeight: 700, marginTop: '0.1rem' }}>
-                                    Protegido no Cofre AES-256
+                                    Dados protegidos (Cofre AES-256)
                                   </div>
                                 )}
                               </div>
@@ -9535,17 +9331,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                                   style={{ flex: 1, padding: '0.48rem 0.6rem', fontSize: '0.78rem' }}
                                   onClick={() => setSystemDetailsModal({ ...rec, client: rec.name })}
                                 >
-                                  Detalhes
+                                  Histórico e Detalhes
                                 </button>
-                                {isAdmin && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setEmailChangeModal({ customer: rec, newEmail: '', sendResetLink: true, loading: false, error: '', success: '' })}
-                                    style={{ width: '100%', padding: '0.48rem 0.7rem', borderRadius: '9px', border: '1px solid rgba(255,146,28,0.4)', background: '#fff7ed', color: '#c2410c', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
-                                  >
-                                    <IconLock size={13} /> Alterar E-mail do Cliente
-                                  </button>
-                                )}
                               </div>
                             </div>
                           );
@@ -9563,7 +9350,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                                   </div>
                                 </div>
                                 <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#f5f3ff', color: '#6d28d9', padding: '3px 8px', borderRadius: '999px' }}>
-                                  Compra
+                                  Fornecedor
                                 </span>
                               </div>
                               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem', borderRadius: '10px', flex: 1, fontSize: '0.83rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
@@ -9592,89 +9379,42 @@ Tenha um dia incrível e cheio de alegrias!`);
                           );
                         }
 
-                        if (rec._recordType === 'servico') {
-                          return (
-                            <div key={`srv-${rec.id || idx}`} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', borderLeft: '4px solid #16a34a' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                                <div>
-                                  <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>{rec.customerName || 'Cliente'}</div>
-                                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                                    {rec.osNumber || 'OS'}{rec.queueTicket ? ` · Senha ${rec.queueTicket}` : ''}
-                                    {rec.scheduledDate ? ` · ${rec.scheduledDate.split('-').reverse().join('/')}` : ''}
-                                  </div>
-                                </div>
-                                <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#dcfce7', color: '#166534', padding: '3px 8px', borderRadius: '999px' }}>
-                                  {rec.status || 'Agendada'}
-                                </span>
-                              </div>
-                              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem', borderRadius: '10px', flex: 1, fontSize: '0.83rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                                <div><strong>Serviço:</strong> {rec.serviceName}</div>
-                                {rec.unitName && <div><strong>Unidade:</strong> {rec.unitName}</div>}
-                                {rec.productName && <div><strong>Material:</strong> {rec.productName}</div>}
-                                {rec.serviceReport && (
-                                  <div style={{ fontSize: '0.77rem', color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '7px', padding: '0.38rem 0.55rem' }}>
-                                    <strong>Feito:</strong> {rec.serviceReport}
-                                  </div>
-                                )}
-                                {Number(rec.rating || 0) > 0 && (
-                                  <div style={{ fontSize: '0.77rem', color: '#92400e' }}>
-                                    <strong>Avaliação:</strong> {'★'.repeat(Number(rec.rating))} ({rec.rating}/5)
-                                  </div>
-                                )}
-                                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.15rem' }}>
-                                  <span style={{ color: '#64748b' }}>Valor:</span>
-                                  <strong>R$ {Number(rec.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
-                                </div>
-                              </div>
-                              <div style={{ display: 'flex', gap: '0.45rem' }}>
-                                <button
-                                  type="button"
-                                  className="btn-secondary"
-                                  style={{ flex: 1, padding: '0.48rem', fontSize: '0.78rem' }}
-                                  onClick={() => exportServiceOrderPdf(rec, currentUser?.company || 'GESTE', currentUser?.companyCnpj || '')}
-                                >
-                                  PDF OS
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-primary"
-                                  style={{ flex: 1, padding: '0.48rem', fontSize: '0.78rem' }}
-                                  onClick={() => setActiveTab('servicos')}
-                                >
-                                  Ver em Serviços
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        }
-
-                        // Card de Pedido / Venda
+                        // Card de Pedido / Compra do Cliente
                         const deal = rec;
+                        const isFin = deal._purchaseStage === 'finalizada';
+                        const isCanc = deal._purchaseStage === 'cancelada';
+                        const stageBorder = isFin ? '#16a34a' : isCanc ? '#dc2626' : '#f97316';
+                        const stageBadgeBg = isFin ? '#dcfce7' : isCanc ? '#fee2e2' : '#fff7ed';
+                        const stageBadgeColor = isFin ? '#166534' : isCanc ? '#b91c1c' : '#c2410c';
+                        const stageLabel = isFin ? 'Compra Finalizada' : isCanc ? 'Cancelada' : 'Compra em Aberto';
+
                         return (
-                          <div key={`ped-${deal.id || idx}`} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', borderLeft: `4px solid ${deal.source === 'vitrine' ? 'var(--primary-color)' : 'var(--warning)'}` }}>
+                          <div key={`ped-${deal.id || idx}`} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', borderLeft: `4px solid ${stageBorder}` }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
                               <div>
                                 <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0f172a' }}>{deal.client || 'Cliente não informado'}</div>
-                                <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{deal.date ? new Date(deal.date).toLocaleDateString('pt-BR') : ''}</div>
+                                <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                                  Pedido #{String(deal.id || '').slice(-6)} · {deal.date ? new Date(deal.date).toLocaleDateString('pt-BR') : ''}
+                                </div>
                               </div>
-                              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#fff7ed', color: '#c2410c', padding: '3px 8px', borderRadius: '999px' }}>
-                                Pedido #{String(deal.id || '').slice(-6)}
+                              <span style={{ fontSize: '0.7rem', fontWeight: 800, background: stageBadgeBg, color: stageBadgeColor, padding: '3px 8px', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                                {stageLabel}
                               </span>
                             </div>
-                            
+
                             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem', borderRadius: '10px', flex: 1, fontSize: '0.83rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                <span style={{ color: '#64748b' }}>Status:</span>
-                                <span style={{ fontWeight: 700, color: 'var(--primary-color)' }}>{deal.status}</span>
+                                <span style={{ color: '#64748b' }}>Entrega / Retirada:</span>
+                                <span style={{ fontWeight: 700, color: stageBadgeColor }}>{deal.shippingStatus || 'Aguardando'}</span>
                               </div>
                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                <span style={{ color: '#64748b' }}>Entrega:</span>
-                                <span style={{ fontWeight: 700 }}>{deal.shippingStatus || 'Aguardando'}</span>
+                                <span style={{ color: '#64748b' }}>Pagamento:</span>
+                                <span style={{ fontWeight: 600 }}>{deal.paymentMethod || deal.checkoutMethod || 'Online'}</span>
                               </div>
                               {deal.value || deal.total ? (
                                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                   <span style={{ color: '#64748b' }}>Valor Total:</span>
-                                  <span style={{ fontWeight: 700 }}>R$ {Number(deal.value || deal.total || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
+                                  <span style={{ fontWeight: 800, color: '#0f172a' }}>R$ {Number(deal.value || deal.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                                 </div>
                               ) : null}
                             </div>
@@ -9715,13 +9455,35 @@ Tenha um dia incrível e cheio de alegrias!`);
       </div>
 
       {systemDetailsModal && (() => {
-        // Enrich deal/customer data with real-time Firebase customers data and spreadsheet data
         const d = systemDetailsModal;
         const isCustomerOnlyRecord = d._recordType === 'cliente';
+        const myCnpjDigitsModal = String(currentUser?.companyCnpj || currentUser?.cnpj || '').replace(/\D/g, '');
+        const belongsToMyStore = (rawCnpj) => {
+          const digits = String(rawCnpj || '').replace(/\D/g, '');
+          return !myCnpjDigitsModal || !digits || digits === myCnpjDigitsModal;
+        };
+        const getDealStage = (dl) => {
+          const st = String(dl?.status || '').trim().toLowerCase();
+          const ship = String(dl?.shippingStatus || '').trim().toLowerCase();
+          if (st === 'perdido' || st === 'cancelado' || ship.includes('cancel')) return 'cancelada';
+          if (
+            ship === 'entregue' ||
+            ship === 'retirado' ||
+            ship === 'retirado na loja' ||
+            ship === 'finalizado' ||
+            ship === 'concluído' ||
+            ship === 'concluido' ||
+            (dl?.source !== 'vitrine' && st === 'fechado' && !ship)
+          ) {
+            return 'finalizada';
+          }
+          return 'aberto';
+        };
+
         const sheetPedidos = (sheetsData && sheetsData['Pedidos vitrine']) || [];
         const sheetVendas = (sheetsData && sheetsData['Vendas e controle']) || [];
         const sheetClientes = (sheetsData && (sheetsData['Clientes'] || sheetsData['Clientes vitrine'])) || [];
-        
+
         const matchingCustomer = isCustomerOnlyRecord
           ? d
           : customers.find(c =>
@@ -9730,168 +9492,188 @@ Tenha um dia incrível e cheio de alegrias!`);
               (c.cpf && (c.cpf === d.cpf || c.cpf === d.customerCpf)) ||
               (c.name && c.name.toLowerCase() === (d.client || '').toLowerCase())
             );
-        const matchingSheet = sheetPedidos.find(row => 
+        const matchingSheet = sheetPedidos.find(row =>
           (row['CPF'] && d.cpf && row['CPF'] === d.cpf) ||
           (row['CPF'] && d.customerCpf && row['CPF'] === d.customerCpf) ||
           (row['USUARIO'] && d.client && row['USUARIO'].toLowerCase() === d.client.toLowerCase())
-        ) || sheetClientes.find(row => 
+        ) || sheetClientes.find(row =>
           (row['CPF'] && d.cpf && row['CPF'] === d.cpf) ||
           (row['CPF'] && d.customerCpf && row['CPF'] === d.customerCpf) ||
           (row['EMAIL'] && (d.email || d.customerEmail) && row['EMAIL'].toLowerCase() === (d.email || d.customerEmail).toLowerCase()) ||
           (row['NOME'] && d.client && row['NOME'].toLowerCase() === d.client.toLowerCase())
-        ) || sheetVendas.find(row => 
+        ) || sheetVendas.find(row =>
           (row['NOME DOS CLIENTES'] && d.client && row['NOME DOS CLIENTES'].toLowerCase() === d.client.toLowerCase())
         );
 
-        const customerDealsHistory = isCustomerOnlyRecord
-          ? deals.filter(dl =>
-              (d.uid && dl.customerUid === d.uid) ||
-              (d.email && (dl.customerEmail || '').toLowerCase() === d.email.toLowerCase()) ||
-              (d.name && (dl.client || '').toLowerCase() === d.name.toLowerCase())
+        const targetUid = matchingCustomer?.uid || d.customerUid || d.uid || '';
+        const targetEmail = String(matchingCustomer?.email || d.customerEmail || d.email || '').trim().toLowerCase();
+        const targetName = String(matchingCustomer?.name || d.client || d.name || '').trim().toLowerCase();
+
+        // Histórico COMPLETO de todas as compras desse cliente na loja (tanto abrindo pela ficha do cliente quanto por um pedido!)
+        const customerDealsHistory = deals
+          .filter(dl =>
+            belongsToMyStore(dl.companyCnpj) && (
+              (targetUid && dl.customerUid === targetUid) ||
+              (targetEmail && String(dl.customerEmail || dl.email || '').trim().toLowerCase() === targetEmail) ||
+              (targetName && String(dl.client || '').trim().toLowerCase() === targetName)
             )
-          : [];
-        
+          )
+          .sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
+
+        const openCustomerDeals = customerDealsHistory.filter(dl => getDealStage(dl) === 'aberto');
+        const finalizedCustomerDeals = customerDealsHistory.filter(dl => getDealStage(dl) === 'finalizada');
+        const cancelledCustomerDeals = customerDealsHistory.filter(dl => getDealStage(dl) === 'cancelada');
+
         const enriched = {
           ...d,
           email: d.email || d.customerEmail || (matchingCustomer && matchingCustomer.email) || (matchingSheet && matchingSheet['EMAIL']) || 'Não informado',
-          passwordHint: d.passwordHint || (matchingCustomer && matchingCustomer.passwordHint) || (matchingSheet && (matchingSheet['DICA DE SENHA'] || matchingSheet['DICA SENHA'])) || '',
           address: d.address || (matchingCustomer && [matchingCustomer.address, matchingCustomer.neighborhood, matchingCustomer.city, matchingCustomer.state].filter(Boolean).join(', ')) || (matchingSheet && matchingSheet['ENDEREÇO']) || 'Não informado',
           phone: d.phone || d.customerPhone || (matchingCustomer && matchingCustomer.phone) || (matchingSheet && (matchingSheet['N° DE TEEFONE'] || matchingSheet['N° TELEFONE'] || matchingSheet['TELEFONE'])) || 'Não informado',
           birthday: d.birthday || (matchingCustomer && (matchingCustomer.birthday || matchingCustomer.birthDate)) || (matchingSheet && (matchingSheet['DATA DE NASCIMENTO'] || matchingSheet['Nascimento/Aniversário'])) || '',
-          salesperson: d.salesperson || (matchingSheet && matchingSheet['VENDEDOR ESCOLHIDO']) || 'Nenhum / Auto-atendimento',
+          salesperson: d.salesperson || (matchingSheet && matchingSheet['VENDEDOR ESCOLHIDO']) || 'Auto-atendimento (Loja Online)',
           paymentMethod: d.paymentMethod || d.checkoutMethod || (matchingSheet && matchingSheet['METODO DE PAGAMENTO']) || 'Não informado',
           maxDeliveryDays: d.maxDeliveryDays || (matchingSheet && matchingSheet['PRAZO DE ENTREGA']) || '',
           shippingStatus: d.shippingStatus || (matchingSheet && matchingSheet['STATUS DE ENTREGA']) || 'Aguardando',
         };
-        const customerForEmailEdit = matchingCustomer || {
-          uid: d.customerUid || d.uid || '',
-          id: d.customerUid || d.uid || d.id || '',
-          name: enriched.client || d.name || 'Cliente',
-          email: enriched.email !== 'Não informado' ? enriched.email : '',
+
+        const currentDealStage = !isCustomerOnlyRecord ? getDealStage(d) : null;
+
+        const renderDealHistoryRow = (cd, stageType) => {
+          const isCurrent = !isCustomerOnlyRecord && cd.id === d.id;
+          const badgeBg = stageType === 'finalizada' ? '#dcfce7' : stageType === 'cancelada' ? '#fee2e2' : '#fff7ed';
+          const badgeColor = stageType === 'finalizada' ? '#166534' : stageType === 'cancelada' ? '#b91c1c' : '#c2410c';
+          const badgeText = stageType === 'finalizada' ? 'Compra Finalizada' : stageType === 'cancelada' ? 'Cancelada' : 'Compra em Aberto';
+          const itemsPreview = Array.isArray(cd.products)
+            ? cd.products.map(p => `${p.quantity || 1}x ${p.name || p.title || 'Produto'}`).join(', ')
+            : (typeof cd.products === 'string' ? cd.products : '');
+          return (
+            <div
+              key={cd.id}
+              onClick={() => setSystemDetailsModal(cd)}
+              style={{
+                background: isCurrent ? '#fff7ed' : '#ffffff',
+                border: isCurrent ? '1px solid #fb923c' : '1px solid #e2e8f0',
+                borderRadius: '10px',
+                padding: '0.65rem 0.8rem',
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <strong style={{ color: '#0f172a' }}>Pedido #{String(cd.id).slice(-6)}</strong>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, background: badgeBg, color: badgeColor, padding: '2px 7px', borderRadius: '999px' }}>
+                    {badgeText}
+                  </span>
+                  {isCurrent && (
+                    <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#ea580c' }}>• Aberto agora</span>
+                  )}
+                </div>
+                <strong style={{ color: '#059669' }}>R$ {Number(cd.value || cd.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+              </div>
+              <div style={{ color: '#64748b', fontSize: '0.74rem', marginTop: '3px' }}>
+                {cd.date ? new Date(cd.date).toLocaleDateString('pt-BR') : ''} · {cd.paymentMethod || cd.checkoutMethod || 'Online'} · Entrega/Retirada: <strong>{cd.shippingStatus || 'Aguardando'}</strong>
+              </div>
+              {itemsPreview && (
+                <div style={{ color: '#475569', fontSize: '0.73rem', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {itemsPreview}
+                </div>
+              )}
+            </div>
+          );
         };
+
         return (
         <div className="modal-overlay" style={{ zIndex: 1200 }}>
-          <div className="modal-content glass-panel" style={{ maxWidth: '900px', width: '95%', maxHeight: '90vh', overflowY: 'auto' }}>
-            <div className="modal-header" style={{ borderBottom: '1px solid var(--glass-border)', paddingBottom: '1rem', marginBottom: '1.5rem' }}>
-              <h2>{isCustomerOnlyRecord ? `Ficha do Cliente — ${enriched.client || d.name}` : `Detalhes do Pedido #${(d.id || 'N/A').slice(-6).toUpperCase()}`}</h2>
-              <button className="close-btn" onClick={() => { setSystemDetailsModal(null); setRevealedPiiState({ uid: '', loading: false, data: null, error: '' }); }}>×</button>
+          <div className="modal-content glass-panel" style={{ maxWidth: '920px', width: '95%', maxHeight: '90vh', overflowY: 'auto' }}>
+            <div className="modal-header" style={{ borderBottom: '1px solid var(--glass-border)', paddingBottom: '1rem', marginBottom: '1.35rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0 }}>{isCustomerOnlyRecord ? `Ficha do Cliente — ${enriched.client || d.name}` : `Detalhes do Pedido #${(d.id || 'N/A').slice(-6).toUpperCase()}`}</h2>
+                {!isCustomerOnlyRecord && (
+                  <span style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 800,
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    background: currentDealStage === 'finalizada' ? '#dcfce7' : currentDealStage === 'cancelada' ? '#fee2e2' : '#fff7ed',
+                    color: currentDealStage === 'finalizada' ? '#166534' : currentDealStage === 'cancelada' ? '#b91c1c' : '#c2410c',
+                  }}>
+                    {currentDealStage === 'finalizada' ? 'Compra Finalizada' : currentDealStage === 'cancelada' ? 'Cancelada' : 'Compra em Aberto'}
+                  </span>
+                )}
+              </div>
+              <button className="close-btn" onClick={() => setSystemDetailsModal(null)}>×</button>
             </div>
-            
-            <div className="system-details-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem', marginBottom: '1.5rem' }}>
+
+            <div className="system-details-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem', marginBottom: '1.35rem' }}>
               <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
                   <h3 style={{ margin: 0, color: 'var(--primary-color)' }}>Dados do Cliente</h3>
                   {(matchingCustomer?.piiSealed || d.piiSealed) && (
                     <span style={{ fontSize: '0.7rem', fontWeight: 800, background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', padding: '0.18rem 0.55rem', borderRadius: '999px' }}>
-                      Cofre AES-256 em Camadas
+                      Protegido (AES-256)
                     </span>
                   )}
                 </div>
-                {(() => {
-                  const targetPiiUid = customerForEmailEdit.uid || customerForEmailEdit.id || '';
-                  const isRevealedHere = revealedPiiState.uid === targetPiiUid && !!revealedPiiState.data;
-                  const rev = isRevealedHere ? revealedPiiState.data : null;
-                  const fullRevAddr = rev ? [rev.address, rev.neighborhood, rev.city, rev.state, rev.zip].filter(Boolean).join(', ') : '';
-                  return (
-                    <>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem' }}>
-                        <div><strong>Nome:</strong> {enriched.client || (matchingCustomer && matchingCustomer.name) || 'Não informado'}</div>
-                        <div><strong>CPF/CNPJ:</strong> {rev?.cpf || maskCpfDisplay(enriched.cpfMasked || enriched.cpf || enriched.customerCpf)}</div>
-                        <div><strong>E-mail de Cadastro:</strong> {rev?.email || enriched.email}</div>
-                        <div><strong>Telefone / WhatsApp:</strong> {rev?.phone || enriched.phone}</div>
-                        <div><strong>Nascimento:</strong> {enriched.birthday ? new Date(enriched.birthday + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não informado'}</div>
-                        <div><strong>Endereço:</strong> {fullRevAddr || enriched.address}</div>
-                        {enriched.lastLoginAt && (
-                          <div><strong>Último Acesso na Loja:</strong> {new Date(enriched.lastLoginAt).toLocaleString('pt-BR')}</div>
-                        )}
-                      </div>
-
-                      {isManager && targetPiiUid && (
-                        <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px dashed #cbd5e1' }}>
-                          {!isRevealedHere ? (
-                            <button
-                              type="button"
-                              disabled={revealedPiiState.loading}
-                              onClick={() => handleRevealCustomerPii(targetPiiUid)}
-                              style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: '10px', border: '1px solid #93c5fd', background: '#eff6ff', color: '#1d4ed8', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
-                            >
-                              <IconLock size={14} /> {revealedPiiState.loading ? 'Validando cofre...' : 'Revelar Dados do Cofre (Auditado)'}
-                            </button>
-                          ) : (
-                            <div style={{ fontSize: '0.75rem', color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '0.45rem 0.65rem', fontWeight: 700 }}>
-                              Dados descriptografados em memória para esta sessão (acesso registrado na auditoria LGPD).
-                            </div>
-                          )}
-                          {revealedPiiState.uid === targetPiiUid && revealedPiiState.error && (
-                            <div style={{ marginTop: '0.35rem', fontSize: '0.74rem', color: '#b91c1c' }}>{revealedPiiState.error}</div>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  );
-                })()}
-
-                {isAdmin && (
-                  <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px dashed #cbd5e1' }}>
-                    <button
-                      type="button"
-                      onClick={() => setEmailChangeModal({ customer: customerForEmailEdit, newEmail: '', sendResetLink: true, loading: false, error: '', success: '' })}
-                      style={{ width: '100%', padding: '0.6rem 0.9rem', borderRadius: '10px', border: '1px solid rgba(255,146,28,0.45)', background: '#fff7ed', color: '#9a3412', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
-                    >
-                      <IconLock size={14} /> Alterar E-mail de Acesso (Admin)
-                    </button>
-                    <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.35rem', lineHeight: 1.35 }}>
-                      Segurança da informação: confirme a identidade do cliente no WhatsApp antes de trocar o e-mail.
-                    </div>
-                  </div>
-                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem' }}>
+                  <div><strong>Nome:</strong> {enriched.client || (matchingCustomer && matchingCustomer.name) || 'Não informado'}</div>
+                  <div><strong>CPF/CNPJ:</strong> {maskCpfDisplay(enriched.cpfMasked || enriched.cpf || enriched.customerCpf)}</div>
+                  <div><strong>E-mail de Cadastro:</strong> {enriched.email}</div>
+                  <div><strong>Telefone / WhatsApp:</strong> {enriched.phone}</div>
+                  <div><strong>Nascimento:</strong> {enriched.birthday ? new Date(enriched.birthday + 'T12:00:00').toLocaleDateString('pt-BR') : 'Não informado'}</div>
+                  <div><strong>Endereço:</strong> {enriched.address}</div>
+                  {enriched.lastLoginAt && (
+                    <div><strong>Último Acesso na Loja:</strong> {new Date(enriched.lastLoginAt).toLocaleString('pt-BR')}</div>
+                  )}
+                </div>
               </div>
-              
+
               {!isCustomerOnlyRecord ? (
                 <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
                   <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Detalhes do Pedido</h3>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem' }}>
                     <div><strong>Data e Hora:</strong> {enriched.date ? new Date(enriched.date).toLocaleString('pt-BR') : 'Não informado'}</div>
-                    <div><strong>Origem:</strong> {enriched.source === 'vitrine' ? 'Online (Vitrine Virtual)' : 'Venda Física (Balcão/CRM)'}</div>
-                    <div><strong>Vendedor:</strong> {enriched.salesperson}</div>
-                    <div><strong>Prazo de Entrega:</strong> {enriched.maxDeliveryDays ? enriched.maxDeliveryDays + ' dias úteis' : 'Não aplicável'}</div>
-                    <div><strong>Status do Pedido:</strong> <span style={{ fontWeight: 'bold', color: 'var(--primary-color)' }}>{enriched.status}</span></div>
-                    <div><strong>Status de Entrega:</strong> {enriched.shippingStatus}</div>
+                    <div><strong>Origem:</strong> {enriched.source === 'vitrine' ? 'Online (Vitrine Virtual)' : 'Venda Física (Balcão)'}</div>
+                    <div><strong>Situação:</strong>{' '}
+                      <strong style={{ color: currentDealStage === 'finalizada' ? '#15803d' : currentDealStage === 'cancelada' ? '#b91c1c' : '#c2410c' }}>
+                        {currentDealStage === 'finalizada'
+                          ? 'Compra Finalizada (entregue/retirada)'
+                          : currentDealStage === 'cancelada'
+                            ? 'Cancelada'
+                            : 'Compra em Aberto (ainda não entregue/retirada)'}
+                      </strong>
+                    </div>
+                    <div><strong>Status de Entrega / Retirada:</strong> {enriched.shippingStatus}</div>
+                    <div><strong>Método de Pagamento:</strong> {enriched.paymentMethod}</div>
+                    <div><strong>Atendimento:</strong> {enriched.salesperson}</div>
                   </div>
                 </div>
               ) : (
-                <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)' }}>
-                  <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Histórico de Compras ({customerDealsHistory.length})</h3>
-                  {customerDealsHistory.length === 0 ? (
-                    <p style={{ fontSize: '0.86rem', color: '#64748b', margin: 0 }}>
-                      Este cliente já acessou e cadastrou-se na loja online, mas ainda não concluiu nenhum pedido.
-                    </p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                      {customerDealsHistory.map(cd => (
-                        <div key={cd.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.65rem 0.8rem', fontSize: '0.82rem' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                            <span>Pedido #{String(cd.id).slice(-6)}</span>
-                            <span style={{ color: '#059669' }}>R$ {Number(cd.value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                          </div>
-                          <div style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '2px' }}>
-                            {cd.date ? new Date(cd.date).toLocaleDateString('pt-BR') : ''} · {cd.paymentMethod || 'Online'} · {cd.shippingStatus || cd.status}
-                          </div>
-                        </div>
-                      ))}
+                <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '0.75rem' }}>
+                  <h3 style={{ margin: 0, color: 'var(--primary-color)' }}>Resumo de Compras do Cliente</h3>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                    <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '10px', padding: '0.75rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#9a3412' }}>Compras em Aberto</div>
+                      <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#c2410c' }}>{openCustomerDeals.length}</div>
+                      <div style={{ fontSize: '0.68rem', color: '#9a3412' }}>Não entregues/retiradas</div>
                     </div>
-                  )}
+                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '0.75rem' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#166534' }}>Compras Finalizadas</div>
+                      <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#15803d' }}>{finalizedCustomerDeals.length}</div>
+                      <div style={{ fontSize: '0.68rem', color: '#166534' }}>Entregues/retiradas</div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
 
             {!isCustomerOnlyRecord && (
-            <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)', marginBottom: '1.5rem' }}>
-              <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Pagamento e Produtos</h3>
+            <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)', marginBottom: '1.35rem' }}>
+              <h3 style={{ marginTop: 0, color: 'var(--primary-color)' }}>Pagamento e Produtos deste Pedido</h3>
               <div style={{ marginBottom: '1rem' }}>
                 <strong>Método de Pagamento:</strong> {enriched.paymentMethod}
               </div>
-              
+
               {enriched.products && Array.isArray(enriched.products) && enriched.products.length > 0 ? (
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
@@ -9910,8 +9692,8 @@ Tenha um dia incrível e cheio de alegrias!`);
                           <td style={{ padding: '0.75rem' }}>{p.sku || p.id || '-'}</td>
                           <td style={{ padding: '0.75rem' }}>{p.name || p.title}</td>
                           <td style={{ padding: '0.75rem', textAlign: 'center' }}>{p.quantity || p.cartQuantity || 1}</td>
-                          <td style={{ padding: '0.75rem', textAlign: 'right' }}>R$ {Number(p.price || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
-                          <td style={{ padding: '0.75rem', textAlign: 'right', fontWeight: 'bold' }}>R$ {(Number(p.price || 0) * (p.quantity || p.cartQuantity || 1)).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                          <td style={{ padding: '0.75rem', textAlign: 'right' }}>R$ {Number(p.price || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                          <td style={{ padding: '0.75rem', textAlign: 'right', fontWeight: 'bold' }}>R$ {(Number(p.price || 0) * (p.quantity || p.cartQuantity || 1)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -9919,7 +9701,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <tr>
                         <td colSpan="4" style={{ padding: '1rem 0.75rem', textAlign: 'right', fontWeight: 'bold', fontSize: '1.1rem' }}>Total Geral:</td>
                         <td style={{ padding: '1rem 0.75rem', textAlign: 'right', fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--success)' }}>
-                          R$ {Number(enriched.value || enriched.total || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}
+                          R$ {Number(enriched.value || enriched.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </td>
                       </tr>
                     </tfoot>
@@ -9935,7 +9717,65 @@ Tenha um dia incrível e cheio de alegrias!`);
             </div>
             )}
 
-            <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '1.5rem' }}>
+            {/* Histórico Completo de Compras deste Cliente (separado em Compras em Aberto x Compras Finalizadas) */}
+            <div style={{ background: 'rgba(0,0,0,0.02)', padding: '1.25rem', borderRadius: '1rem', border: '1px solid var(--glass-border)', marginBottom: '1.25rem' }}>
+              <h3 style={{ margin: '0 0 0.85rem 0', color: '#0f172a' }}>
+                Histórico de Compras do Cliente ({customerDealsHistory.length})
+              </h3>
+              {customerDealsHistory.length === 0 ? (
+                <p style={{ fontSize: '0.86rem', color: '#64748b', margin: 0 }}>
+                  Este cliente já possui cadastro na loja, mas ainda não realizou nenhuma compra.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  {/* Compras em Aberto */}
+                  <div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#c2410c', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                      Compras em Aberto ({openCustomerDeals.length}) — aguardando entrega ou retirada
+                    </div>
+                    {openCustomerDeals.length === 0 ? (
+                      <div style={{ fontSize: '0.8rem', color: '#64748b', background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '9px', padding: '0.6rem 0.8rem' }}>
+                        Nenhuma compra em aberto no momento.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {openCustomerDeals.map(cd => renderDealHistoryRow(cd, 'aberto'))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Compras Finalizadas */}
+                  <div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#166534', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                      Compras Finalizadas ({finalizedCustomerDeals.length}) — entregues ou retiradas
+                    </div>
+                    {finalizedCustomerDeals.length === 0 ? (
+                      <div style={{ fontSize: '0.8rem', color: '#64748b', background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '9px', padding: '0.6rem 0.8rem' }}>
+                        Nenhuma compra finalizada ainda.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {finalizedCustomerDeals.map(cd => renderDealHistoryRow(cd, 'finalizada'))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Canceladas (se houver) */}
+                  {cancelledCustomerDeals.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#b91c1c', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                        Canceladas ({cancelledCustomerDeals.length})
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {cancelledCustomerDeals.map(cd => renderDealHistoryRow(cd, 'cancelada'))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '1.25rem' }}>
               {!isCustomerOnlyRecord && <button className="btn-secondary" onClick={() => window.print()} style={{ padding: '0.75rem 1.75rem' }}>Imprimir Recibo</button>}
               <button className="btn-primary" onClick={() => setSystemDetailsModal(null)} style={{ padding: '0.75rem 2.5rem' }}>Fechar</button>
             </div>
@@ -9943,81 +9783,6 @@ Tenha um dia incrível e cheio de alegrias!`);
         </div>
         );
       })()}
-
-      {/* Modal Seguro de Alteração de E-mail do Cliente — EXCLUSIVO ADMINISTRADOR */}
-      {emailChangeModal && isAdmin && (
-        <div className="modal-overlay" style={{ zIndex: 1450 }}>
-          <div className="modal-content glass-panel" style={{ maxWidth: '480px', width: '94%', padding: '1.5rem', borderRadius: '16px', background: '#ffffff' }}>
-            <div className="modal-header" style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '0.85rem', marginBottom: '1rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.08rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <IconLock size={18} style={{ color: '#FF921C' }} /> Alterar E-mail do Cliente
-              </h2>
-              <button className="close-btn" onClick={() => setEmailChangeModal(null)}>×</button>
-            </div>
-
-            <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '10px', padding: '0.75rem 0.9rem', fontSize: '0.78rem', color: '#9a3412', marginBottom: '1rem', lineHeight: 1.45 }}>
-              <strong>Segurança da Informação:</strong> esta ação é restrita a Administradores. Confirme antes com o cliente via WhatsApp o nome, CPF ou dica de senha para evitar acesso indevido.
-            </div>
-
-            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem 0.9rem', fontSize: '0.82rem', marginBottom: '1rem' }}>
-              <div><strong>Cliente:</strong> {emailChangeModal.customer.name || 'Cliente'}</div>
-              <div style={{ marginTop: '3px' }}><strong>E-mail atual:</strong> {emailChangeModal.customer.email || 'Não informado'}</div>
-              {emailChangeModal.customer.passwordHint && (
-                <div style={{ marginTop: '3px' }}><strong>Dica de senha:</strong> <span style={{ fontFamily: 'monospace', color: '#c2410c', fontWeight: 700 }}>{emailChangeModal.customer.passwordHint}</span></div>
-              )}
-            </div>
-
-            {emailChangeModal.error && (
-              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: '10px', padding: '0.7rem 0.85rem', fontSize: '0.8rem', marginBottom: '0.9rem' }}>
-                {emailChangeModal.error}
-              </div>
-            )}
-
-            {emailChangeModal.success ? (
-              <div>
-                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: '10px', padding: '0.85rem 0.95rem', fontSize: '0.83rem', marginBottom: '1rem', lineHeight: 1.45 }}>
-                  {emailChangeModal.success}
-                </div>
-                <button type="button" className="btn-primary" style={{ width: '100%' }} onClick={() => setEmailChangeModal(null)}>
-                  Concluir
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleAdminChangeCustomerEmail}>
-                <div className="form-group">
-                  <label>Novo E-mail informado pelo cliente</label>
-                  <input
-                    type="email"
-                    required
-                    autoFocus
-                    placeholder="novo.email@exemplo.com"
-                    value={emailChangeModal.newEmail}
-                    onChange={e => setEmailChangeModal(prev => ({ ...prev, newEmail: e.target.value, error: '' }))}
-                  />
-                </div>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', color: '#334155', marginBottom: '1.1rem', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={!!emailChangeModal.sendResetLink}
-                    onChange={e => setEmailChangeModal(prev => ({ ...prev, sendResetLink: e.target.checked }))}
-                  />
-                  <span>Enviar e-mail personalizado para o cliente criar uma nova senha no novo endereço</span>
-                </label>
-
-                <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>
-                  <button type="button" className="btn-secondary" onClick={() => setEmailChangeModal(null)} disabled={emailChangeModal.loading}>
-                    Cancelar
-                  </button>
-                  <button type="submit" className="btn-primary" disabled={emailChangeModal.loading}>
-                    {emailChangeModal.loading ? 'Atualizando...' : 'Confirmar Troca de E-mail'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
       {/* Tela Dedicada de Cadastro de Novo Produto (Ampla em 2 Colunas — sem cardzinho apertado!) */}
       {isModalOpen && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1200, background: '#f1f5f9', overflowY: 'auto', padding: '1rem 1rem 3rem' }}>
@@ -11249,7 +11014,6 @@ Tenha um dia incrível e cheio de alegrias!`);
                   { id: 'vendas', label: 'Vendas', count: newOnlineSaleDeals.length },
                   { id: 'mensagens', label: 'Mensagens', count: unreadClientMsgDeals.length },
                   { id: 'estoque', label: 'Estoque', count: visibleStockAlerts.length },
-                  ...(isAdmin ? [{ id: 'equipe', label: 'Equipe', count: pendingApprovals.length }] : []),
                 ].map((t) => {
                   const active = adminNotifTab === t.id;
                   return (
@@ -11855,16 +11619,6 @@ Tenha um dia incrível e cheio de alegrias!`);
             </div>
 
             <div className="form-group" style={{ marginTop: '1rem' }}>
-              <label>Sua Função</label>
-              <input
-                type="text"
-                value={currentUser.role || 'Vendedor'}
-                disabled
-                style={{ backgroundColor: '#f1f5f9', color: '#475569', fontWeight: 700, cursor: 'not-allowed' }}
-              />
-            </div>
-
-            <div className="form-group" style={{ marginTop: '1rem' }}>
               <label>Nome da Empresa (Loja)</label>
               <input 
                 type="text" 
@@ -12230,8 +11984,10 @@ Tenha um dia incrível e cheio de alegrias!`);
                 >
                   <option value="Recebido">Recebido</option>
                   <option value="Preparando">Preparando</option>
+                  <option value="Pronto para Retirada">Pronto para Retirada</option>
                   <option value="Em Trânsito">Em Trânsito</option>
                   <option value="Entregue">Entregue</option>
+                  <option value="Retirado na Loja">Retirado na Loja</option>
                 </select>
               </div>
               <div className="form-group">
