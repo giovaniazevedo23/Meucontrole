@@ -164,6 +164,13 @@ service cloud.firestore {
       allow update, delete: if isCompanyAdmin();
     }
 
+    // Perguntas e Respostas públicas nos anúncios de produtos (clientes perguntam, equipe da loja responde)
+    match /product_questions/{questionId} {
+      allow read, create: if isSignedIn();
+      allow update: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();
+      allow delete: if isCompanyAdmin() && resource.data.companyCnpj == staffCompanyCnpj();
+    }
+
     match /pageViews/{viewId} {
       allow create: if isSignedIn();
       allow read: if isStaff() && resource.data.companyCnpj == staffCompanyCnpj();

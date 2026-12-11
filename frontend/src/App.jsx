@@ -919,6 +919,9 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [serviceOrderSearch, setServiceOrderSearch] = useState('');
   const [serviceOrderStatusFilter, setServiceOrderStatusFilter] = useState('TODAS');
   const [serviceOrderOriginFilter, setServiceOrderOriginFilter] = useState('TODAS');
+  const [serviceOrderMonthFilter, setServiceOrderMonthFilter] = useState('TODOS');
+  const [serviceOrderDateStart, setServiceOrderDateStart] = useState('');
+  const [serviceOrderDateEnd, setServiceOrderDateEnd] = useState('');
   const [isNewServiceOrderModalOpen, setIsNewServiceOrderModalOpen] = useState(false);
   const [isSavingServiceOrder, setIsSavingServiceOrder] = useState(false);
   const [newServiceOrder, setNewServiceOrder] = useState(EMPTY_SERVICE_ORDER);
@@ -942,6 +945,12 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [showNewIncidentForm, setShowNewIncidentForm] = useState(false);
   const [newIncidentDraft, setNewIncidentDraft] = useState({ module: 'Sistema', severity: 'Média', title: '', details: '' });
   const [emailHealthStatus, setEmailHealthStatus] = useState({ loaded: false, configured: false, provider: '', from: '' });
+  const [productQuestions, setProductQuestions] = useState([]);
+  const [questionAnswerDrafts, setQuestionAnswerDrafts] = useState({});
+  const [isAnsweringQuestion, setIsAnsweringQuestion] = useState('');
+  const [damageModal, setDamageModal] = useState(null); // { itemId, quantity, defectType, disposition, note, saving }
+  const [pickupInstructionsDraft, setPickupInstructionsDraft] = useState('');
+  const [isSavingStorePrefs, setIsSavingStorePrefs] = useState(false);
 
   const [devServices, setDevServices] = useState([]);
   const [isDevManagerOpen, setIsDevManagerOpen] = useState(false);
@@ -1163,6 +1172,129 @@ Tenha um dia incrível e cheio de alegrias!`);
       }
     };
 
+    const handleAnswerProductQuestion = async (qItem) => {
+      const answerText = (questionAnswerDrafts[qItem.id] || '').trim();
+      if (!answerText) return;
+      setIsAnsweringQuestion(qItem.id);
+      try {
+        const nowIso = new Date().toISOString();
+        await updateDoc(doc(db, 'product_questions', qItem.id), {
+          answer: answerText,
+          answeredBy: currentUser?.name || currentUser?.company || 'Equipe da Loja',
+          answeredAt: nowIso,
+          status: 'Respondida',
+        });
+        setQuestionAnswerDrafts(prev => ({ ...prev, [qItem.id]: '' }));
+      } catch (err) {
+        alert('Erro ao responder pergunta: ' + (err?.message || 'tente novamente.'));
+      }
+      setIsAnsweringQuestion('');
+    };
+
+    const handleSubmitDamageReport = async (e) => {
+      e.preventDefault();
+      if (!damageModal?.itemId) return;
+      const targetItem = items.find(i => i.id === damageModal.itemId);
+      if (!targetItem) return;
+      const qty = Math.max(1, Number(damageModal.quantity || 1));
+      if (qty > Number(targetItem.quantity || 0)) {
+        alert(`A quantidade avariada (${qty}) não pode ser maior que o estoque vendável atual (${targetItem.quantity}).`);
+        return;
+      }
+      setDamageModal(prev => ({ ...prev, saving: true }));
+      try {
+        const nowIso = new Date().toISOString();
+        const activeCnpj = currentUser?.companyCnpj || currentUser?.cnpj || '00.000.000/0001-00';
+        const nextGoodQty = Math.max(0, Number(targetItem.quantity || 0) - qty);
+        const keepInQuarantine = damageModal.disposition !== 'Descarte Definitivo';
+        const nextDamagedQty = Number(targetItem.damagedQty || 0) + (keepInQuarantine ? qty : 0);
+        const lossValue = qty * Number(targetItem.price || 0);
+
+        await setDoc(doc(db, 'items', targetItem.id), {
+          ...targetItem,
+          quantity: nextGoodQty,
+          damagedQty: nextDamagedQty,
+          lastMovementDate: nowIso,
+        });
+
+        const reasonStr = `Avaria/Defeito: ${damageModal.defectType} · Destino: ${damageModal.disposition}${damageModal.note?.trim() ? ` · Obs.: ${damageModal.note.trim()}` : ''}`;
+        await setDoc(doc(db, 'movements', `AV-${Date.now()}`), {
+          id: `AV-${Date.now()}`,
+          itemId: targetItem.id,
+          itemName: targetItem.name,
+          sku: targetItem.sku,
+          type: 'PERDA',
+          quantity: qty,
+          lossValue,
+          defectType: damageModal.defectType,
+          disposition: damageModal.disposition,
+          reason: reasonStr,
+          user: currentUser?.name || currentUser?.email || 'Equipe',
+          companyCnpj: activeCnpj,
+          date: nowIso,
+        });
+
+        setDamageModal(null);
+        alert(
+          `Avaria registrada com sucesso!\n\n` +
+          `• Deduzido do estoque vendável: ${qty} un. (agora ${nextGoodQty} un. boas)\n` +
+          `• Prejuízo contabilizado em Relatórios → Perdas: R$ ${lossValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n` +
+          `• O Giro de Vendas NÃO foi distorcido.`
+        );
+      } catch (err) {
+        console.error('Erro ao registrar avaria:', err);
+        alert('Erro ao registrar avaria: ' + (err?.message || 'tente novamente.'));
+        setDamageModal(prev => prev ? ({ ...prev, saving: false }) : null);
+      }
+    };
+
+    const handleSaveStorePrefs = async (partialUpdates) => {
+      const targetDocId = activeCompanyRecord?.id || (currentUser?.companyCnpj || currentUser?.cnpj || '').replace(/\D/g, '');
+      if (!targetDocId) return;
+      setIsSavingStorePrefs(true);
+      try {
+        await setDoc(doc(db, 'companies', targetDocId), {
+          ...partialUpdates,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true });
+      } catch (err) {
+        alert('Erro ao salvar configurações da loja: ' + (err?.message || 'tente novamente.'));
+      }
+      setIsSavingStorePrefs(false);
+    };
+
+    const handleStoreLogoFileChange = (file) => {
+      if (!file) return;
+      if (file.size > 3 * 1024 * 1024) {
+        alert('A imagem da logo deve ter no máximo 3MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = async () => {
+          const maxDim = 260;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/png', 0.9);
+          await handleSaveStorePrefs({ logoUrl: dataUrl });
+          alert('Logo da loja atualizada! Ela já aparecerá na sua loja online.');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
     // Auto-load sheets when Sistema tab is opened
     React.useEffect(() => {
       if (activeTab === 'sistema' && !sheetsLoaded && !sheetsLoading) {
@@ -1269,6 +1401,16 @@ Tenha um dia incrível e cheio de alegrias!`);
       (err) => console.warn('Aviso ao ler system_incidents:', err?.code || err)
     );
 
+    const unsubProductQuestions = onSnapshot(
+      query(collection(db, 'product_questions'), where('companyCnpj', '==', activeCnpj)),
+      (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        setProductQuestions(list);
+      },
+      (err) => console.warn('Aviso ao ler product_questions:', err?.code || err)
+    );
+
     const ordersQ = query(collection(db, 'orders'), where('companyCnpj', '==', activeCnpj));
     const unsubOrders = onSnapshot(ordersQ, (snap) => {
       setOrders(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
@@ -1335,6 +1477,7 @@ Tenha um dia incrível e cheio de alegrias!`);
       unsubServiceOrders();
       unsubSupportTickets();
       unsubSystemIncidents();
+      unsubProductQuestions();
       unsubOrders();
       unsubPageViews();
     };
@@ -4403,7 +4546,8 @@ Tenha um dia incrível e cheio de alegrias!`);
   const pendingServiceOrdersCount = serviceOrders.filter(os => os.status === 'Agendada' || os.status === 'Em Execução').length;
   const openSupportTicketsCount = supportTickets.filter(t => t.status !== 'Resolvido').length;
   const openSystemIncidentsCount = systemIncidents.filter(i => i.status !== 'Resolvido').length;
-  const totalOpenSupportAndIncidents = openSupportTicketsCount + openSystemIncidentsCount;
+  const pendingProductQuestionsCount = productQuestions.filter(q => !q.answer).length;
+  const totalOpenSupportAndIncidents = openSupportTicketsCount + openSystemIncidentsCount + pendingProductQuestionsCount;
   const navTabs = [
     { id: 'produtos', title: 'Produtos', subtitle: 'Catálogo de produtos', Icon: IconPackage },
     { id: 'estoque', title: 'Estoque Atual', subtitle: 'Visão geral', Icon: IconLayoutGrid },
@@ -5979,12 +6123,30 @@ Tenha um dia incrível e cheio de alegrias!`);
 
         {activeTab === 'servicos' && (() => {
           const q = serviceOrderSearch.trim().toLowerCase();
+          const availableServiceMonths = Array.from(new Set(
+            serviceOrders
+              .map(os => String(os.scheduledDate || os.createdAt || '').slice(0, 7))
+              .filter(m => /^\d{4}-\d{2}$/.test(m))
+          )).sort((a, b) => b.localeCompare(a));
+
+          const formatMonthLabel = (ym) => {
+            const [yr, mo] = ym.split('-');
+            const names = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+            return `${names[Math.max(0, Number(mo) - 1)] || mo}/${yr}`;
+          };
+
           const filteredOs = serviceOrders.filter(os => {
             if (serviceOrderStatusFilter !== 'TODAS' && (os.status || 'Agendada') !== serviceOrderStatusFilter) return false;
             if (serviceOrderOriginFilter !== 'TODAS' && (os.origin || 'Presencial') !== serviceOrderOriginFilter) return false;
+            const osDateStr = String(os.scheduledDate || os.createdAt || '').slice(0, 10);
+            if (serviceOrderMonthFilter !== 'TODOS' && !osDateStr.startsWith(serviceOrderMonthFilter)) return false;
+            if (serviceOrderDateStart && osDateStr && osDateStr < serviceOrderDateStart) return false;
+            if (serviceOrderDateEnd && osDateStr && osDateStr > serviceOrderDateEnd) return false;
             if (!q) return true;
             return (
               String(os.osNumber || '').toLowerCase().includes(q) ||
+              String(os.queueTicket || '').toLowerCase().includes(q) ||
+              String(os.unitName || '').toLowerCase().includes(q) ||
               String(os.customerName || '').toLowerCase().includes(q) ||
               String(os.customerPhone || '').toLowerCase().includes(q) ||
               String(os.productName || '').toLowerCase().includes(q) ||
@@ -5992,10 +6154,10 @@ Tenha um dia incrível e cheio de alegrias!`);
             );
           });
 
-          const countAgendadas = serviceOrders.filter(o => o.status === 'Agendada').length;
-          const countExecucao = serviceOrders.filter(o => o.status === 'Em Execução').length;
-          const countConcluidas = serviceOrders.filter(o => o.status === 'Concluída').length;
-          const totalAReceber = serviceOrders
+          const countAgendadas = filteredOs.filter(o => o.status === 'Agendada').length;
+          const countExecucao = filteredOs.filter(o => o.status === 'Em Execução').length;
+          const countConcluidas = filteredOs.filter(o => o.status === 'Concluída').length;
+          const totalAReceber = filteredOs
             .filter(o => o.status !== 'Cancelada' && o.paymentStatus !== 'Pago')
             .reduce((sum, o) => sum + Number(o.totalValue || 0), 0);
 
@@ -6271,54 +6433,98 @@ Tenha um dia incrível e cheio de alegrias!`);
                 </div>
               </div>
 
-              {/* Busca e Filtros */}
-              <div className="glass-panel" style={{ padding: '1rem 1.25rem', borderRadius: '14px', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
-                <input
-                  type="text"
-                  placeholder="Buscar por nº da OS, senha, cliente, unidade, produto ou serviço..."
-                  value={serviceOrderSearch}
-                  onChange={e => setServiceOrderSearch(e.target.value)}
-                  style={{ flex: '1 1 240px', padding: '0.6rem 0.9rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.86rem' }}
-                />
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                  {['TODAS', 'Agendada', 'Em Execução', 'Concluída', 'Cancelada'].map(st => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setServiceOrderStatusFilter(st)}
-                      style={{
-                        padding: '0.4rem 0.75rem',
-                        borderRadius: '999px',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        border: serviceOrderStatusFilter === st ? '1px solid #f97316' : '1px solid #cbd5e1',
-                        background: serviceOrderStatusFilter === st ? '#fff7ed' : '#ffffff',
-                        color: serviceOrderStatusFilter === st ? '#c2410c' : '#475569'
-                      }}
-                    >
-                      {st === 'TODAS' ? 'Todos Status' : st}
-                    </button>
-                  ))}
-                  {['TODAS', 'Loja Online', 'Presencial'].map(orig => (
-                    <button
-                      key={`orig-${orig}`}
-                      type="button"
-                      onClick={() => setServiceOrderOriginFilter(orig)}
-                      style={{
-                        padding: '0.4rem 0.75rem',
-                        borderRadius: '999px',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        border: serviceOrderOriginFilter === orig ? '1px solid #2563eb' : '1px solid #cbd5e1',
-                        background: serviceOrderOriginFilter === orig ? '#eff6ff' : '#ffffff',
-                        color: serviceOrderOriginFilter === orig ? '#1d4ed8' : '#475569'
-                      }}
-                    >
-                      {orig === 'TODAS' ? 'Todas Origens' : orig}
-                    </button>
-                  ))}
+              {/* Busca e Filtros (incluindo filtro por Mês e Período ao longo do ano) */}
+              <div className="glass-panel" style={{ padding: '1rem 1.25rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    placeholder="Buscar por nº da OS, senha, cliente, unidade, produto ou serviço..."
+                    value={serviceOrderSearch}
+                    onChange={e => setServiceOrderSearch(e.target.value)}
+                    style={{ flex: '1 1 240px', padding: '0.6rem 0.9rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.86rem' }}
+                  />
+                  <select
+                    value={serviceOrderMonthFilter}
+                    onChange={e => setServiceOrderMonthFilter(e.target.value)}
+                    style={{ padding: '0.6rem 0.85rem', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.84rem', fontWeight: 700, color: '#0f172a' }}
+                    title="Filtrar por Mês"
+                  >
+                    <option value="TODOS">Todos os Meses ({serviceOrders.length})</option>
+                    {availableServiceMonths.map(ym => (
+                      <option key={ym} value={ym}>{formatMonthLabel(ym)}</option>
+                    ))}
+                  </select>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <input
+                      type="date"
+                      value={serviceOrderDateStart}
+                      onChange={e => setServiceOrderDateStart(e.target.value)}
+                      title="Data inicial do período"
+                      style={{ padding: '0.52rem 0.65rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                    />
+                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>até</span>
+                    <input
+                      type="date"
+                      value={serviceOrderDateEnd}
+                      onChange={e => setServiceOrderDateEnd(e.target.value)}
+                      title="Data final do período"
+                      style={{ padding: '0.52rem 0.65rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                    />
+                    {(serviceOrderMonthFilter !== 'TODOS' || serviceOrderDateStart || serviceOrderDateEnd) && (
+                      <button
+                        type="button"
+                        onClick={() => { setServiceOrderMonthFilter('TODOS'); setServiceOrderDateStart(''); setServiceOrderDateEnd(''); }}
+                        style={{ padding: '0.45rem 0.7rem', borderRadius: '8px', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Limpar Período
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    {['TODAS', 'Agendada', 'Em Execução', 'Concluída', 'Cancelada'].map(st => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setServiceOrderStatusFilter(st)}
+                        style={{
+                          padding: '0.4rem 0.75rem',
+                          borderRadius: '999px',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: serviceOrderStatusFilter === st ? '1px solid #f97316' : '1px solid #cbd5e1',
+                          background: serviceOrderStatusFilter === st ? '#fff7ed' : '#ffffff',
+                          color: serviceOrderStatusFilter === st ? '#c2410c' : '#475569'
+                        }}
+                      >
+                        {st === 'TODAS' ? 'Todos Status' : st}
+                      </button>
+                    ))}
+                    {['TODAS', 'Loja Online', 'Presencial'].map(orig => (
+                      <button
+                        key={`orig-${orig}`}
+                        type="button"
+                        onClick={() => setServiceOrderOriginFilter(orig)}
+                        style={{
+                          padding: '0.4rem 0.75rem',
+                          borderRadius: '999px',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: serviceOrderOriginFilter === orig ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                          background: serviceOrderOriginFilter === orig ? '#eff6ff' : '#ffffff',
+                          color: serviceOrderOriginFilter === orig ? '#1d4ed8' : '#475569'
+                        }}
+                      >
+                        {orig === 'TODAS' ? 'Todas Origens' : orig}
+                      </button>
+                    ))}
+                  </div>
+                  <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
+                    Exibindo <strong>{filteredOs.length}</strong> de {serviceOrders.length} atendimentos
+                  </span>
                 </div>
               </div>
 
@@ -6531,6 +6737,17 @@ Tenha um dia incrível e cheio de alegrias!`);
                     </button>
                     <button
                       type="button"
+                      onClick={() => setSupportSubTab('perguntas')}
+                      style={{
+                        padding: '0.55rem 1rem', borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.84rem',
+                        background: supportSubTab === 'perguntas' ? '#2563eb' : '#f1f5f9',
+                        color: supportSubTab === 'perguntas' ? '#ffffff' : '#334155',
+                      }}
+                    >
+                      Perguntas nos Anúncios ({pendingProductQuestionsCount})
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setSupportSubTab('falhas')}
                       style={{
                         padding: '0.55rem 1rem', borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.84rem',
@@ -6730,8 +6947,73 @@ Tenha um dia incrível e cheio de alegrias!`);
                     </div>
                   )}
                 </div>
+              ) : supportSubTab === 'perguntas' ? (
+                /* ABA 2: PERGUNTAS NOS ANÚNCIOS (ESTILO MERCADO LIVRE) */
+                <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#0f172a' }}>Perguntas feitas pelos clientes dentro dos anúncios</h3>
+                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                      Assim que você responde aqui, a resposta aparece automaticamente dentro da página do produto para ajudar este e outros clientes.
+                    </p>
+                  </div>
+                  {productQuestions.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '2rem 1rem', color: '#64748b', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
+                      Nenhuma pergunta feita nos anúncios ainda.
+                    </div>
+                  ) : (
+                    productQuestions.map((pq) => (
+                      <div key={pq.id} style={{ border: pq.answer ? '1px solid #e2e8f0' : '1.5px solid #93c5fd', borderRadius: '12px', padding: '1rem', background: '#ffffff' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.45rem' }}>
+                          <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0f172a' }}>
+                            {pq.productName || 'Produto'} {pq.productSku ? <span style={{ color: '#64748b', fontWeight: 600 }}>({pq.productSku})</span> : null}
+                          </div>
+                          <span style={{
+                            fontSize: '0.73rem', fontWeight: 700, padding: '2px 9px', borderRadius: '999px',
+                            background: pq.answer ? '#dcfce7' : '#dbeafe',
+                            color: pq.answer ? '#166534' : '#1d4ed8',
+                          }}>
+                            {pq.answer ? 'Respondida' : 'Aguardando Resposta'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.45rem' }}>
+                          Pergunta de <strong>{pq.customerName || 'Cliente'}</strong> · {pq.createdAt ? new Date(pq.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                        </div>
+                        <div style={{ background: '#f8fafc', padding: '0.7rem 0.9rem', borderRadius: '8px', fontSize: '0.88rem', color: '#1e293b', marginBottom: '0.65rem' }}>
+                          "{pq.question}"
+                        </div>
+                        {pq.answer ? (
+                          <div style={{ background: '#fff7ed', borderLeft: '3px solid #f97316', padding: '0.65rem 0.85rem', borderRadius: '6px', fontSize: '0.85rem', color: '#334155' }}>
+                            <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#c2410c', marginBottom: '0.15rem' }}>
+                              Respondido por {pq.answeredBy || 'Loja'} · {pq.answeredAt ? new Date(pq.answeredAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                            </div>
+                            {pq.answer}
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              placeholder="Digite a resposta pública que aparecerá no anúncio..."
+                              value={questionAnswerDrafts[pq.id] || ''}
+                              onChange={e => setQuestionAnswerDrafts(prev => ({ ...prev, [pq.id]: e.target.value }))}
+                              style={{ flex: 1, padding: '0.6rem 0.85rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                            />
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              disabled={isAnsweringQuestion === pq.id || !(questionAnswerDrafts[pq.id] || '').trim()}
+                              onClick={() => handleAnswerProductQuestion(pq)}
+                              style={{ padding: '0.6rem 1.05rem', fontSize: '0.84rem' }}
+                            >
+                              {isAnsweringQuestion === pq.id ? 'Publicando...' : 'Publicar Resposta'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
               ) : (
-                /* ABA 2: MONITOR DE FALHAS E ERROS DO SISTEMA */
+                /* ABA 3: MONITOR DE FALHAS E ERROS DO SISTEMA */
                 <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                   {/* Status do Motor de E-mail Anti-Spam */}
                   <div style={{
@@ -6998,6 +7280,21 @@ Tenha um dia incrível e cheio de alegrias!`);
             <button className="btn-secondary" onClick={() => setIsChartModalOpen(true)} style={{ color: 'var(--text-primary)' }}>
               <IconBarChart size={16} /> Ver Gráfico
             </button>
+            <button
+              className="btn-secondary"
+              style={{ color: '#b91c1c', borderColor: '#fecaca', background: '#fef2f2', fontWeight: 700 }}
+              onClick={() => setDamageModal({
+                itemId: filteredItems[0]?.id || items[0]?.id || '',
+                quantity: 1,
+                defectType: 'Avaria no Transporte',
+                disposition: 'Quarentena / Em Análise',
+                note: '',
+                saving: false,
+              })}
+              disabled={items.length === 0}
+            >
+              <IconAlertTriangle size={15} /> Registrar Avaria / Defeito
+            </button>
             
             <button className="btn-primary" onClick={() => setIsModalOpen(true)}>
               + Adicionar Produto
@@ -7059,7 +7356,14 @@ Tenha um dia incrível e cheio de alegrias!`);
                       </div>
                     )}
                   </td>
-                  <td>{item.quantity}</td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>{item.quantity}</div>
+                    {Number(item.damagedQty || 0) > 0 && (
+                      <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#b91c1c', background: '#fee2e2', padding: '1px 6px', borderRadius: '6px', marginTop: '2px', width: 'fit-content' }}>
+                        {item.damagedQty} avariada(s)
+                      </div>
+                    )}
+                  </td>
                   <td>
                     <span className={`status-badge ${getStatusDetails(item.quantity).className}`}>
                       {getStatusDetails(item.quantity).text}
@@ -7073,8 +7377,24 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <button className="btn-icon" onClick={() => handleUpdateQuantity(item.id, -1)} title="Saída (Remover)" disabled={item.quantity <= 0}>
                         -
                       </button>
-                      <button className="btn-icon" onClick={() => openEditProductModal(item)} title="Ajuste Geral">
+                      <button className="btn-icon" onClick={() => openEditProductModal(item)} title="Ajuste Geral / Localização / CT-e">
                         <IconSliders size={15} />
+                      </button>
+                      <button
+                        className="btn-icon"
+                        disabled={item.quantity <= 0}
+                        title="Registrar Avaria / Defeito neste produto"
+                        style={{ color: '#b91c1c', borderColor: '#fecaca' }}
+                        onClick={() => setDamageModal({
+                          itemId: item.id,
+                          quantity: 1,
+                          defectType: 'Defeito de Fabricação',
+                          disposition: 'Quarentena / Em Análise',
+                          note: '',
+                          saving: false,
+                        })}
+                      >
+                        <IconAlertTriangle size={14} />
                       </button>
                       {item.isOffer && (
                         <button 
@@ -7425,7 +7745,14 @@ Tenha um dia incrível e cheio de alegrias!`);
                           </td>
                           <td>{item.name} {item.isHighDemand && <span style={{ marginLeft: '0.5rem', background: '#ee4d2d', color: '#fff', fontSize: '0.65rem', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 600 }}>Últimas Unidades</span>}</td>
                           <td>{item.sku}</td>
-                          <td>{item.quantity}</td>
+                          <td>
+                    <div style={{ fontWeight: 700 }}>{item.quantity}</div>
+                    {Number(item.damagedQty || 0) > 0 && (
+                      <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#b91c1c', background: '#fee2e2', padding: '1px 6px', borderRadius: '6px', marginTop: '2px', width: 'fit-content' }}>
+                        {item.damagedQty} avariada(s)
+                      </div>
+                    )}
+                  </td>
                           <td><strong>R$ {item.totalValue.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong></td>
                           <td>
                             {item.needsRestock ? (
@@ -7527,47 +7854,80 @@ Tenha um dia incrível e cheio de alegrias!`);
                 </div>
               </div>
 
-              {/* Relatório de Prejuízos */}
-              <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', marginTop: '1.5rem' }}>
-                <h3 style={{ marginBottom: '0.5rem', color: 'var(--danger)' }}>Desperdícios e Prejuízos (Perdas)</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '1.5rem', marginTop: 0 }}>
-                  Acompanhe itens que geraram prejuízo por avaria, perda ou roubo.
-                </p>
-                <div className="table-container">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Data</th>
-                        <th>Produto (SKU)</th>
-                        <th>Motivo</th>
-                        <th>Qtd Perdida</th>
-                        <th>Prejuízo Estimado</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {movements.filter(m => m.type === 'PERDA').length > 0 ? (
-                        movements.filter(m => m.type === 'PERDA').sort((a,b) => new Date(b.date) - new Date(a.date)).map(m => {
-                          const item = items.find(i => i.sku === m.sku);
-                          const val = (item ? item.price : 0) * m.quantity;
-                          return (
-                            <tr key={m.id}>
-                              <td>{new Date(m.date).toLocaleDateString('pt-BR')}</td>
-                              <td>{item ? `${item.name} (${item.sku})` : 'Produto Excluído'}</td>
-                              <td>{m.reason}</td>
-                              <td>{m.quantity} und</td>
-                              <td style={{ color: 'var(--danger)', fontWeight: 'bold' }}>R$ {val.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+              {/* Relatório de Prejuízos, Avarias e Impacto no Estoque */}
+              {(() => {
+                const lossMovements = movements.filter(m => m.type === 'PERDA').sort((a, b) => new Date(b.date) - new Date(a.date));
+                const totalDamagedUnits = lossMovements.reduce((sum, m) => sum + Number(m.quantity || 0), 0);
+                const totalLossValue = lossMovements.reduce((sum, m) => {
+                  const it = items.find(i => i.sku === m.sku || i.id === m.itemId);
+                  return sum + (m.lossValue !== undefined ? Number(m.lossValue) : (it ? Number(it.price || 0) * Number(m.quantity || 0) : 0));
+                }, 0);
+                const quarantineUnits = items.reduce((sum, i) => sum + Number(i.damagedQty || 0), 0);
+                const lossPctOfStock = totalInventoryValue > 0 ? ((totalLossValue / totalInventoryValue) * 100) : 0;
+
+                return (
+                  <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '1rem', marginTop: '1.5rem' }}>
+                    <h3 style={{ marginBottom: '0.45rem', color: 'var(--danger)' }}>Controle de Avarias, Defeitos e Prejuízos (Perdas)</h3>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '1rem', marginTop: 0 }}>
+                      Itens com defeito ou avaria são retirados do estoque vendável (sem distorcer o Giro de Vendas), separados em quarentena e contabilizados abaixo.
+                    </p>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
+                      <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '0.8rem 1rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#b91c1c', textTransform: 'uppercase' }}>Unidades Avariadas/Perdidas</div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#7f1d1d' }}>{totalDamagedUnits} un.</div>
+                      </div>
+                      <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '10px', padding: '0.8rem 1rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#c2410c', textTransform: 'uppercase' }}>Em Quarentena / Análise</div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#9a3412' }}>{quarantineUnits} un.</div>
+                      </div>
+                      <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '0.8rem 1rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#b91c1c', textTransform: 'uppercase' }}>Prejuízo Acumulado</div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#991b1b' }}>
+                          R$ {totalLossValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                      </div>
+                      <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '0.8rem 1rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Impacto s/ Estoque</div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#0f172a' }}>{lossPctOfStock.toFixed(2)}%</div>
+                      </div>
+                    </div>
+                    <div className="table-container">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Data</th>
+                            <th>Produto (SKU)</th>
+                            <th>Motivo / Destino</th>
+                            <th>Qtd Perdida</th>
+                            <th>Prejuízo Estimado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {lossMovements.length > 0 ? (
+                            lossMovements.map(m => {
+                              const item = items.find(i => i.sku === m.sku || i.id === m.itemId);
+                              const val = m.lossValue !== undefined ? Number(m.lossValue) : ((item ? item.price : 0) * m.quantity);
+                              return (
+                                <tr key={m.id}>
+                                  <td>{new Date(m.date).toLocaleDateString('pt-BR')}</td>
+                                  <td>{item ? `${item.name} (${item.sku})` : (m.itemName ? `${m.itemName} (${m.sku})` : 'Produto Excluído')}</td>
+                                  <td>{m.reason}</td>
+                                  <td>{m.quantity} und</td>
+                                  <td style={{ color: 'var(--danger)', fontWeight: 'bold' }}>R$ {val.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+                                </tr>
+                              );
+                            })
+                          ) : (
+                            <tr>
+                              <td colSpan="5" style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-secondary)' }}>Nenhum registro de avaria ou perda.</td>
                             </tr>
-                          );
-                        })
-                      ) : (
-                        <tr>
-                          <td colSpan="5" style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-secondary)' }}>Nenhum registro de perda.</td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
 
             </div>
           );
@@ -8236,6 +8596,104 @@ Tenha um dia incrível e cheio de alegrias!`);
 
         {activeTab === 'sistema' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            {/* Identidade Visual (Logo Própria) e Modos de Entrega / Retirada na Loja */}
+            {isManager && (
+              <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '12px' }}>
+                <h3 style={{ margin: '0 0 0.3rem 0', color: '#0f172a' }}>Logo da Loja e Modo de Retirada / Entrega</h3>
+                <p style={{ margin: '0 0 1rem 0', fontSize: '0.83rem', color: '#64748b' }}>
+                  Personalize sua loja online (<strong>{activeCompanyRecord?.name || currentUser.company}</strong>) com a sua própria logo e defina se o cliente pode receber em casa e/ou apenas retirar no balcão.
+                </p>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1.1rem', alignItems: 'start' }}>
+                  {/* Logo Própria */}
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', alignItems: 'center', gap: '0.9rem', flexWrap: 'wrap' }}>
+                    <img
+                      src={activeCompanyRecord?.logoUrl || logo}
+                      alt="Logo da loja"
+                      style={{ width: '68px', height: '68px', borderRadius: '12px', objectFit: 'cover', border: '1px solid #cbd5e1', background: '#ffffff' }}
+                    />
+                    <div style={{ flex: 1, minWidth: '160px' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Logo exibida na Loja Online</div>
+                      <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.55rem' }}>PNG ou JPG quadrado (aparece no topo da vitrine e no app)</div>
+                      <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <label className="btn-primary" style={{ padding: '0.42rem 0.85rem', fontSize: '0.78rem', cursor: 'pointer', display: 'inline-block' }}>
+                          {isSavingStorePrefs ? 'Salvando...' : 'Enviar Logo da Loja'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            style={{ display: 'none' }}
+                            onChange={(e) => handleStoreLogoFileChange(e.target.files?.[0])}
+                          />
+                        </label>
+                        {activeCompanyRecord?.logoUrl && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: '0.42rem 0.75rem', fontSize: '0.78rem' }}
+                            onClick={() => handleSaveStorePrefs({ logoUrl: '' })}
+                          >
+                            Restaurar Padrão
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Modos de Entrega vs Retirada na Loja */}
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                    <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Modos de Recebimento na Loja Online</div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: '#1e293b' }}>
+                      <input
+                        type="checkbox"
+                        checked={activeCompanyRecord?.allowDelivery !== false}
+                        onChange={(e) => {
+                          const nextDelivery = e.target.checked;
+                          const nextPickup = !nextDelivery ? true : (activeCompanyRecord?.allowPickup !== false);
+                          handleSaveStorePrefs({ allowDelivery: nextDelivery, allowPickup: nextPickup });
+                        }}
+                        style={{ width: '17px', height: '17px' }}
+                      />
+                      <span>Fazemos entrega em domicílio (Frete / Delivery)</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: '#15803d' }}>
+                      <input
+                        type="checkbox"
+                        checked={activeCompanyRecord?.allowPickup !== false}
+                        onChange={(e) => {
+                          const nextPickup = e.target.checked;
+                          const nextDelivery = !nextPickup ? true : (activeCompanyRecord?.allowDelivery !== false);
+                          handleSaveStorePrefs({ allowPickup: nextPickup, allowDelivery: nextDelivery });
+                        }}
+                        style={{ width: '17px', height: '17px' }}
+                      />
+                      <span>Permitir Retirada na Loja (Grátis no balcão — funciona mesmo sem entrega!)</span>
+                    </label>
+                    <div style={{ display: 'flex', gap: '0.45rem', marginTop: '0.2rem' }}>
+                      <input
+                        type="text"
+                        placeholder="Instruções de retirada (ex: Seg a Sáb, 08h às 18h no balcão)"
+                        value={pickupInstructionsDraft || activeCompanyRecord?.pickupInstructions || ''}
+                        onChange={(e) => setPickupInstructionsDraft(e.target.value)}
+                        style={{ flex: 1, padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', background: '#ffffff' }}
+                      />
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={isSavingStorePrefs}
+                        style={{ padding: '0.45rem 0.8rem', fontSize: '0.78rem', fontWeight: 700 }}
+                        onClick={async () => {
+                          await handleSaveStorePrefs({ pickupInstructions: (pickupInstructionsDraft || activeCompanyRecord?.pickupInstructions || '').trim() });
+                          alert('Instruções de retirada salvas!');
+                        }}
+                      >
+                        Salvar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Gestão de Pacote / Licença da Empresa — exclusivo Administrador */}
             {isAdmin && (
               <div className="glass-panel" style={{ padding: '1.35rem 1.5rem', borderRadius: '12px' }}>
@@ -9874,6 +10332,92 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         </div>
       )}
+      {/* Modal: Registrar Avaria / Produto com Defeito */}
+      {damageModal && (
+        <div className="modal-overlay" onClick={() => setDamageModal(null)}>
+          <div className="modal-content glass-panel" style={{ maxWidth: '500px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#b91c1c' }}>Registrar Avaria / Produto com Defeito</h2>
+              <button className="close-btn" onClick={() => setDamageModal(null)}>×</button>
+            </div>
+            <p style={{ fontSize: '0.82rem', color: '#475569', marginTop: '0.35rem', lineHeight: 1.45 }}>
+              A quantidade informada é retirada do <strong>estoque vendável</strong> (não aparece para venda na loja), separada em quarentena e lançada em <strong>Perdas/Avarias</strong> sem distorcer o Giro de Vendas.
+            </p>
+            <form onSubmit={handleSubmitDamageReport} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', marginTop: '0.75rem' }}>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Produto Afetado</label>
+                <select
+                  required
+                  value={damageModal.itemId}
+                  onChange={e => setDamageModal(prev => ({ ...prev, itemId: e.target.value }))}
+                  style={{ width: '100%', padding: '0.62rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                >
+                  {items.map(it => (
+                    <option key={it.id} value={it.id}>
+                      {it.name} ({it.sku}) — {it.quantity} un. boas
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Quantidade Avariada</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={damageModal.quantity}
+                    onChange={e => setDamageModal(prev => ({ ...prev, quantity: e.target.value }))}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Tipo de Avaria / Defeito</label>
+                  <select
+                    value={damageModal.defectType}
+                    onChange={e => setDamageModal(prev => ({ ...prev, defectType: e.target.value }))}
+                    style={{ width: '100%', padding: '0.62rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                  >
+                    <option value="Defeito de Fabricação">Defeito de Fabricação</option>
+                    <option value="Avaria no Transporte">Avaria no Transporte</option>
+                    <option value="Embalagem Danificada">Embalagem Danificada</option>
+                    <option value="Peça Oxidada / Vencida">Peça Oxidada / Vencida</option>
+                    <option value="Devolução com Defeito">Devolução com Defeito</option>
+                    <option value="Outro">Outro</option>
+                  </select>
+                </div>
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Destino da Peça</label>
+                <select
+                  value={damageModal.disposition}
+                  onChange={e => setDamageModal(prev => ({ ...prev, disposition: e.target.value }))}
+                  style={{ width: '100%', padding: '0.62rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                >
+                  <option value="Quarentena / Em Análise">Quarentena / Em Análise (separar do estoque bom)</option>
+                  <option value="Devolver ao Fornecedor / Garantia">Devolver ao Fornecedor / Acionar Garantia</option>
+                  <option value="Descarte Definitivo">Descarte Definitivo (baixa total)</option>
+                </select>
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Observação (opcional)</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Risco na carcaça / pacote rasgado na entrega do fornecedor"
+                  value={damageModal.note}
+                  onChange={e => setDamageModal(prev => ({ ...prev, note: e.target.value }))}
+                />
+              </div>
+              <div className="form-actions">
+                <button type="button" className="btn-secondary" onClick={() => setDamageModal(null)}>Cancelar</button>
+                <button type="submit" className="btn-primary" style={{ background: '#dc2626' }} disabled={damageModal.saving}>
+                  {damageModal.saving ? 'Registrando...' : 'Confirmar Baixa por Avaria'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Chart Modal */}
       {isChartModalOpen && (
         <div className="modal-overlay">
