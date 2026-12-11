@@ -501,13 +501,14 @@ function App() {
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const EMPTY_PRODUCT_FORM = {
-    name: '', sku: '', quantity: 0, location: '', price: 0, category: 'Tecnologia',
-    cteNumber: '', batchCode: '', carrierName: '', transferReason: '',
-    imageUrl: '', imageUrls: [], freeShipping: false, deliveryDays: 3,
+    name: '', sku: '', quantity: 0, location: '', price: 0, category: 'Peças de Bicicleta',
+    batchCode: '', transferReason: '',
+    allowDelivery: true, allowPickup: true,
+    imageUrl: '', imageUrls: [], freeShipping: false, deliveryDays: 2,
     allowInstallments: false, maxInstallments: 1, hasInterest: false, interestRate: 0,
     description: '', specifications: [],
     includesService: false, serviceName: '', serviceDescription: '', serviceDuration: '',
-    servicePrice: 0, servicePaymentOnSpot: true
+    servicePrice: 0, servicePaymentOnSpot: false
   };
   const sanitizeSpecifications = (specs) =>
     (Array.isArray(specs) ? specs : [])
@@ -524,28 +525,23 @@ function App() {
       sku: item.sku || '',
       quantity: item.quantity ?? 0,
       location: item.location || '',
-      cteNumber: item.cteNumber || '',
       batchCode: item.batchCode || '',
-      carrierName: item.carrierName || '',
       transferReason: '',
+      allowDelivery: item.allowDelivery !== false,
+      allowPickup: item.allowPickup !== false,
       price: item.price ?? 0,
-      category: item.category || 'Tecnologia',
+      category: item.category || 'Peças de Bicicleta',
       imageUrl: item.imageUrl || '',
       imageUrls: item.imageUrls || [],
       freeShipping: !!item.freeShipping,
-      deliveryDays: item.deliveryDays ?? 3,
+      deliveryDays: item.deliveryDays ?? 2,
       allowInstallments: !!item.allowInstallments,
       maxInstallments: item.maxInstallments || 1,
       hasInterest: !!item.hasInterest,
       interestRate: item.interestRate || 0,
       description: item.description || '',
       specifications: Array.isArray(item.specifications) ? item.specifications.map(s => ({ label: s.label || '', value: s.value || '' })) : [],
-      includesService: !!item.includesService,
-      serviceName: item.serviceName || '',
-      serviceDescription: item.serviceDescription || '',
-      serviceDuration: item.serviceDuration || '',
-      servicePrice: item.servicePrice ?? 0,
-      servicePaymentOnSpot: item.servicePaymentOnSpot !== false,
+      includesService: false,
     });
     setIsEditModalOpen(true);
   };
@@ -950,7 +946,9 @@ Tenha um dia incrível e cheio de alegrias!`);
   const [questionAnswerDrafts, setQuestionAnswerDrafts] = useState({});
   const [isAnsweringQuestion, setIsAnsweringQuestion] = useState('');
   const [damageModal, setDamageModal] = useState(null); // { itemId, quantity, defectType, disposition, note, saving }
+  const [cancelReviewModal, setCancelReviewModal] = useState(null); // { dealId, ticket, responseText, doMpRefund, confirmWord, submitting }
   const [pickupInstructionsDraft, setPickupInstructionsDraft] = useState('');
+  const [shippingCfgDraft, setShippingCfgDraft] = useState(null); // { storeZip, shippingBaseFee, shippingPricePerKm, shippingMaxKm, freeShippingAbove }
   const [isSavingStorePrefs, setIsSavingStorePrefs] = useState(false);
 
   const [devServices, setDevServices] = useState([]);
@@ -1076,59 +1074,83 @@ Tenha um dia incrível e cheio de alegrias!`);
       }
     };
 
-    const handleApproveOrderCancellation = async (dealId, ticket = null, forceWithoutMpRefund = false) => {
+    // Abre o modal de revisão manual e segura de cancelamento (SEM estorno automático acidental!)
+    const handleApproveOrderCancellation = (dealId, ticket = null) => {
       if (!dealId) return;
-      const linkedDeal = deals.find(d => d.id === dealId);
-      const hasMp = Boolean(linkedDeal?.mpPaymentId || ticket?.dealMpPaymentId);
-      if (!forceWithoutMpRefund) {
-        const confirmText = hasMp
-          ? `Confirmar cancelamento do Pedido #${String(dealId).slice(-6)}?\n\nO sistema irá:\n1. Estornar automaticamente no Mercado Pago da loja\n2. Devolver os produtos ao estoque\n3. Marcar o pedido como Cancelado e avisar o cliente.`
-          : `Confirmar cancelamento do Pedido #${String(dealId).slice(-6)}?\n\nO sistema irá:\n1. Devolver os produtos ao estoque\n2. Marcar o pedido como Cancelado e avisar o cliente.`;
-        if (!window.confirm(confirmText)) return;
-      }
+      setCancelReviewModal({
+        dealId,
+        ticket: ticket || null,
+        responseText: '',
+        doMpRefund: false,
+        confirmWord: '',
+        submitting: false,
+      });
+    };
 
-      setIsCancellingDealId(dealId);
+    const handleSubmitCancelDecision = async (decision) => {
+      if (!cancelReviewModal?.dealId) return;
+      const respText = (cancelReviewModal.responseText || '').trim();
+      if (!respText) {
+        alert('Escreva uma resposta/parecer para o cliente (vai para o Chat do Pedido e para o e-mail) antes de concluir.');
+        return;
+      }
+      if (decision === 'approve' && cancelReviewModal.doMpRefund) {
+        if (String(cancelReviewModal.confirmWord || '').trim().toUpperCase() !== 'ESTORNAR') {
+          alert('Para acionar o estorno online no Mercado Pago, digite a palavra ESTORNAR no campo de confirmação.');
+          return;
+        }
+      }
+      setCancelReviewModal(prev => prev ? ({ ...prev, submitting: true }) : null);
+      setIsCancellingDealId(cancelReviewModal.dealId);
       try {
         const fbUser = auth.currentUser;
         if (!fbUser) throw new Error('Sessão expirada. Entre novamente no GESTE Gestão.');
         const idToken = await fbUser.getIdToken();
-        const resp = await fetch('https://geste.app.br/api/admin/cancel-deal', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            dealId,
-            companyCnpj: currentUser?.companyCnpj || '',
-            reason: ticket?.message ? `Solicitação do cliente (${ticket.protocol || ''}): ${ticket.message.slice(0, 180)}` : 'Cancelamento aprovado pela equipe da loja',
-            ticketId: ticket?.id || '',
-            refundMercadoPago: !forceWithoutMpRefund,
-          }),
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok || !data?.ok) {
-          if (data?.allowForceCancelWithoutRefund && !forceWithoutMpRefund) {
-            const proceedManual = window.confirm(
-              `${data.error}\n\nDeseja cancelar o pedido e devolver o estoque mesmo assim (marcando o estorno como manual)?`
-            );
-            if (proceedManual) {
-              setIsCancellingDealId('');
-              return handleApproveOrderCancellation(dealId, ticket, true);
-            }
-            setIsCancellingDealId('');
-            return;
+
+        if (decision === 'reject') {
+          const resp = await fetch('https://geste.app.br/api/admin/reject-cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
+            body: JSON.stringify({
+              dealId: cancelReviewModal.dealId,
+              companyCnpj: currentUser?.companyCnpj || '',
+              ticketId: cancelReviewModal.ticket?.id || '',
+              responseMessage: respText,
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data?.ok) throw new Error(data?.error || 'Não foi possível registrar a recusa.');
+          alert(`Solicitação recusada. O pedido continua ativo e sua resposta foi enviada no Chat do Pedido e por e-mail.`);
+          setCancelReviewModal(null);
+        } else {
+          const resp = await fetch('https://geste.app.br/api/admin/cancel-deal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
+            body: JSON.stringify({
+              dealId: cancelReviewModal.dealId,
+              companyCnpj: currentUser?.companyCnpj || '',
+              reason: cancelReviewModal.ticket?.message || respText,
+              approvalResponse: respText,
+              ticketId: cancelReviewModal.ticket?.id || '',
+              refundMercadoPago: Boolean(cancelReviewModal.doMpRefund),
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data?.ok) {
+            throw new Error(data?.error || 'Não foi possível concluir o cancelamento.');
           }
-          throw new Error(data?.error || 'Não foi possível cancelar o pedido.');
+          alert(
+            `Cancelamento aprovado para o Pedido #${String(cancelReviewModal.dealId).slice(-6)}!\n\n` +
+            `• Estoque devolvido: ${data.restoredItemsCount || 0} unidade(s)\n` +
+            `• Status do reembolso: ${data.refundMessage || 'A combinar / manual'}\n` +
+            `• Sua resposta foi registrada no Chat do Pedido e enviada ao cliente.`
+          );
+          setCancelReviewModal(null);
         }
-        alert(
-          `Pedido #${String(dealId).slice(-6)} cancelado com sucesso!\n\n` +
-          `• Estoque devolvido: ${data.restoredItemsCount || 0} unidade(s)\n` +
-          `• Reembolso: ${data.refundMessage || 'Concluído'}`
-        );
       } catch (err) {
-        console.error('Erro ao aprovar cancelamento:', err);
-        alert('Erro ao cancelar pedido: ' + (err?.message || 'verifique sua conexão e tente novamente.'));
+        console.error('Erro na decisão de cancelamento:', err);
+        alert('Erro: ' + (err?.message || 'tente novamente.'));
+        setCancelReviewModal(prev => prev ? ({ ...prev, submitting: false }) : null);
       }
       setIsCancellingDealId('');
     };
@@ -2085,9 +2107,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     e.preventDefault();
     const nowIso = new Date().toISOString();
     const cleanLocation = String(newItem.location || '').trim();
-    const cleanCte = String(newItem.cteNumber || '').trim();
     const cleanBatch = String(newItem.batchCode || '').trim();
-    const cleanCarrier = String(newItem.carrierName || '').trim();
     const { transferReason: _ignoredReason, ...restNewItem } = newItem;
     const item = {
       ...restNewItem,
@@ -2095,36 +2115,34 @@ Tenha um dia incrível e cheio de alegrias!`);
       quantity: Number(newItem.quantity),
       price: Number(newItem.price),
       location: cleanLocation,
-      cteNumber: cleanCte,
       batchCode: cleanBatch,
-      carrierName: cleanCarrier,
-      locationHistory: (cleanLocation || cleanCte)
+      allowDelivery: newItem.allowDelivery !== false,
+      allowPickup: newItem.allowPickup !== false,
+      locationHistory: (cleanLocation || cleanBatch)
         ? [{
             fromLocation: 'Cadastro Inicial',
             toLocation: cleanLocation || 'Não informada',
-            cteNumber: cleanCte,
             batchCode: cleanBatch,
-            carrierName: cleanCarrier,
             reason: 'Entrada inicial em estoque',
             user: currentUser.name,
             date: nowIso,
           }]
         : [],
-      deliveryDays: Number(newItem.deliveryDays || 3),
+      deliveryDays: Number(newItem.deliveryDays || 2),
       description: String(newItem.description || '').trim(),
       specifications: sanitizeSpecifications(newItem.specifications),
-      includesService: !!newItem.includesService,
-      serviceName: newItem.includesService ? String(newItem.serviceName || '').trim() : '',
-      serviceDescription: newItem.includesService ? String(newItem.serviceDescription || '').trim() : '',
-      serviceDuration: newItem.includesService ? String(newItem.serviceDuration || '').trim() : '',
-      servicePrice: newItem.includesService ? Number(newItem.servicePrice || 0) : 0,
-      servicePaymentOnSpot: newItem.includesService ? (newItem.servicePaymentOnSpot !== false) : false,
+      includesService: false,
+      serviceName: '',
+      serviceDescription: '',
+      serviceDuration: '',
+      servicePrice: 0,
+      servicePaymentOnSpot: false,
       lastMovementDate: nowIso,
       companyCnpj: currentUser.companyCnpj || currentUser.cnpj || '00.000.000/0001-00'
     };
     await setDoc(doc(db, 'items', item.id), item);
     
-    // Log movement (com localização e CT-e para rastreabilidade)
+    // Log movement (com localização e lote para rastreabilidade)
     const movement = {
       id: Date.now().toString(),
       sku: item.sku,
@@ -2133,11 +2151,9 @@ Tenha um dia incrível e cheio de alegrias!`);
       quantity: item.quantity,
       date: nowIso,
       user: currentUser.name,
-      reason: `Cadastro Inicial${cleanLocation ? ` · Local: ${cleanLocation}` : ''}${cleanCte ? ` · CT-e: ${cleanCte}` : ''}`,
+      reason: `Cadastro Inicial${cleanLocation ? ` · Local: ${cleanLocation}` : ''}${cleanBatch ? ` · Lote: ${cleanBatch}` : ''}`,
       toLocation: cleanLocation,
-      cteNumber: cleanCte,
       batchCode: cleanBatch,
-      carrierName: cleanCarrier,
       companyCnpj: currentUser.companyCnpj || currentUser.cnpj || '00.000.000/0001-00'
     };
     await setDoc(doc(db, 'movements', movement.id), movement);
@@ -2592,84 +2608,6 @@ Tenha um dia incrível e cheio de alegrias!`);
             </div>
           )}
         </div>
-
-        {/* Serviço Acompanhado & Agendamento (Pagamento na Hora) */}
-        <div style={{ gridColumn: '1 / -1', background: formState.includesService ? '#eff6ff' : '#f8fafc', border: `1px solid ${formState.includesService ? '#93c5fd' : '#e2e8f0'}`, borderRadius: '12px', padding: '1rem', marginBottom: '0.5rem' }}>
-          <label htmlFor={`${prefix}-includes-service`} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', margin: 0 }}>
-            <input
-              id={`${prefix}-includes-service`}
-              type="checkbox"
-              checked={!!formState.includesService}
-              onChange={e => setFormState(prev => ({
-                ...prev,
-                includesService: e.target.checked,
-                servicePaymentOnSpot: e.target.checked ? (prev.servicePaymentOnSpot !== false) : false
-              }))}
-              style={{ width: '18px', height: '18px', accentColor: '#2563eb' }}
-            />
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>Este produto acompanha um Serviço?</div>
-              <div style={{ fontSize: '0.75rem', color: '#475569' }}>Ao comprar na loja virtual, abre uma <strong>Ordem de Serviço</strong> agendada automaticamente com pagamento feito na hora do atendimento.</div>
-            </div>
-          </label>
-
-          {formState.includesService && (
-            <div style={{ marginTop: '0.85rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label style={{ fontSize: '0.78rem' }}>Nome do Serviço *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Instalação Residencial / Montagem"
-                  value={formState.serviceName || ''}
-                  onChange={e => setFormState(prev => ({ ...prev, serviceName: e.target.value }))}
-                  style={{ background: '#ffffff' }}
-                />
-              </div>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label style={{ fontSize: '0.78rem' }}>Duração Estimada</label>
-                <input
-                  type="text"
-                  placeholder="Ex: 1h30 / Mesmo dia"
-                  value={formState.serviceDuration || ''}
-                  onChange={e => setFormState(prev => ({ ...prev, serviceDuration: e.target.value }))}
-                  style={{ background: '#ffffff' }}
-                />
-              </div>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label style={{ fontSize: '0.78rem' }}>Valor Adicional do Serviço (R$ — 0 se incluso)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={formState.servicePrice ?? 0}
-                  onChange={e => setFormState(prev => ({ ...prev, servicePrice: e.target.value }))}
-                  style={{ background: '#ffffff' }}
-                />
-              </div>
-              <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
-                <label style={{ fontSize: '0.78rem' }}>O que está incluso no serviço (detalhamento)</label>
-                <textarea
-                  rows={2}
-                  placeholder="Ex: Visita técnica, instalação completa, testes e garantia de 90 dias do serviço."
-                  value={formState.serviceDescription || ''}
-                  onChange={e => setFormState(prev => ({ ...prev, serviceDescription: e.target.value }))}
-                  style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.84rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
-                />
-              </div>
-              <label htmlFor={`${prefix}-service-onspot`} style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', fontWeight: 700, color: '#1e40af', cursor: 'pointer', margin: 0 }}>
-                <input
-                  id={`${prefix}-service-onspot`}
-                  type="checkbox"
-                  checked={formState.servicePaymentOnSpot !== false}
-                  onChange={e => setFormState(prev => ({ ...prev, servicePaymentOnSpot: e.target.checked }))}
-                  style={{ width: '16px', height: '16px', accentColor: '#2563eb' }}
-                />
-                Pagamento feito na hora (agendamento sem cobrança online antecipada)
-              </label>
-            </div>
-          )}
-        </div>
       </>
     );
   };
@@ -2690,25 +2628,21 @@ Tenha um dia incrível e cheio de alegrias!`);
 
     const prevLocation = String(editItem.location || '').trim();
     const nextLocation = String(editFormData.location || '').trim();
-    const prevCte = String(editItem.cteNumber || '').trim();
-    const nextCte = String(editFormData.cteNumber || '').trim();
+    const prevBatch = String(editItem.batchCode || '').trim();
     const cleanBatch = String(editFormData.batchCode || '').trim();
-    const cleanCarrier = String(editFormData.carrierName || '').trim();
     const cleanTransferReason = String(editFormData.transferReason || '').trim();
 
     const locationChanged = prevLocation.toLowerCase() !== nextLocation.toLowerCase();
-    const cteChanged = Boolean(nextCte) && nextCte !== prevCte;
+    const batchChanged = Boolean(cleanBatch) && cleanBatch !== prevBatch;
 
     const prevHistory = Array.isArray(editItem.locationHistory) ? editItem.locationHistory : [];
-    const nextHistory = (locationChanged || cteChanged)
+    const nextHistory = (locationChanged || batchChanged)
       ? [
           {
             fromLocation: prevLocation || 'Sem localização',
             toLocation: nextLocation || 'Sem localização',
-            cteNumber: nextCte,
             batchCode: cleanBatch,
-            carrierName: cleanCarrier,
-            reason: cleanTransferReason || (locationChanged ? 'Troca de localidade' : 'Atualização de CT-e / Rastreabilidade'),
+            reason: cleanTransferReason || (locationChanged ? 'Troca de localidade' : 'Atualização de lote'),
             user: currentUser.name || currentUser.email || 'Equipe',
             date: nowIso,
           },
@@ -2721,35 +2655,33 @@ Tenha um dia incrível e cheio de alegrias!`);
       ...editItem,
       ...cleanEditForm,
       location: nextLocation,
-      cteNumber: nextCte,
       batchCode: cleanBatch,
-      carrierName: cleanCarrier,
+      allowDelivery: editFormData.allowDelivery !== false,
+      allowPickup: editFormData.allowPickup !== false,
       locationHistory: nextHistory,
-      lastMovementDate: (locationChanged || cteChanged || delta !== 0) ? nowIso : (editItem.lastMovementDate || nowIso),
+      lastMovementDate: (locationChanged || batchChanged || delta !== 0) ? nowIso : (editItem.lastMovementDate || nowIso),
       price: Number(editFormData.price),
       quantity: Number(editFormData.quantity),
-      deliveryDays: Number(editFormData.deliveryDays || 3),
+      deliveryDays: Number(editFormData.deliveryDays || 2),
       description: String(editFormData.description || '').trim(),
       specifications: sanitizeSpecifications(editFormData.specifications),
-      includesService: !!editFormData.includesService,
-      serviceName: editFormData.includesService ? String(editFormData.serviceName || '').trim() : '',
-      serviceDescription: editFormData.includesService ? String(editFormData.serviceDescription || '').trim() : '',
-      serviceDuration: editFormData.includesService ? String(editFormData.serviceDuration || '').trim() : '',
-      servicePrice: editFormData.includesService ? Number(editFormData.servicePrice || 0) : 0,
-      servicePaymentOnSpot: editFormData.includesService ? (editFormData.servicePaymentOnSpot !== false) : false,
+      includesService: false,
+      serviceName: '',
+      serviceDescription: '',
+      serviceDuration: '',
+      servicePrice: 0,
+      servicePaymentOnSpot: false,
     };
     
     await setDoc(doc(db, 'items', editItem.id), updatedItem);
 
-    // Registra automaticamente a transferência / rastreabilidade CT-e no Histórico de Movimentações
-    if (locationChanged || cteChanged) {
+    // Registra automaticamente a transferência / lote no Histórico de Movimentações
+    if (locationChanged || batchChanged) {
       const reasonParts = [
         locationChanged
           ? `Troca de Localidade: ${prevLocation || 'Não informada'} → ${nextLocation || 'Não informada'}`
-          : `Rastreabilidade Atualizada (${nextLocation || 'Estoque'})`,
+          : `Lote Atualizado (${nextLocation || 'Estoque'})`,
       ];
-      if (nextCte) reasonParts.push(`CT-e: ${nextCte}`);
-      if (cleanCarrier) reasonParts.push(`Transp.: ${cleanCarrier}`);
       if (cleanBatch) reasonParts.push(`Lote: ${cleanBatch}`);
       if (cleanTransferReason) reasonParts.push(`Obs.: ${cleanTransferReason}`);
 
@@ -2764,9 +2696,7 @@ Tenha um dia incrível e cheio de alegrias!`);
         reason: reasonParts.join(' · '),
         fromLocation: prevLocation || 'Não informada',
         toLocation: nextLocation || 'Não informada',
-        cteNumber: nextCte,
         batchCode: cleanBatch,
-        carrierName: cleanCarrier,
         transferNote: cleanTransferReason,
         companyCnpj: activeCnpj,
       };
@@ -2777,7 +2707,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     setEditItem(null);
     alert(
       locationChanged
-        ? `Produto atualizado! A troca de localidade (${prevLocation || 'Anterior'} → ${nextLocation}) foi registrada no Histórico de Movimentações para rastreabilidade.`
+        ? `Produto atualizado! A troca de localidade (${prevLocation || 'Anterior'} → ${nextLocation}) foi registrada no Histórico de Movimentações.`
         : 'Produto editado com sucesso!'
     );
   };
@@ -4557,8 +4487,7 @@ Tenha um dia incrível e cheio de alegrias!`);
     { id: 'compras', title: 'Compras', subtitle: 'Reposição de estoque', Icon: IconShoppingBag },
     { id: 'crm', title: 'Vendas', subtitle: 'Gestão de vendas', Icon: IconBadgeDollar },
     { id: 'pedidos', title: 'Pedidos Solicitados', subtitle: 'Pedidos abertos', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
-    { id: 'servicos', title: 'Serviços', subtitle: 'Agendamentos, unidades e OS', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
-    { id: 'suporte', title: 'Suporte e Falhas', subtitle: 'Chamados, cancelamentos e erros', Icon: IconMessageCircle, hasBadge: totalOpenSupportAndIncidents > 0 },
+    { id: 'suporte', title: 'Suporte e Falhas', subtitle: 'Chamados, perguntas e erros', Icon: IconMessageCircle, hasBadge: totalOpenSupportAndIncidents > 0 },
     { id: 'sistema', title: 'Sistema', subtitle: 'Configurações gerais', Icon: IconSettings },
   ];
   const activeTabInfo = activeTab === 'hub'
@@ -4771,7 +4700,7 @@ Tenha um dia incrível e cheio de alegrias!`);
   const sidebarGroups = [
     {
       label: 'Operação',
-      items: ['produtos', 'estoque', 'movimentacoes', 'pedidos', 'servicos', 'suporte']
+      items: ['produtos', 'estoque', 'movimentacoes', 'pedidos', 'suporte']
     },
     {
       label: 'Comercial',
@@ -5926,7 +5855,6 @@ Tenha um dia incrível e cheio de alegrias!`);
                 { id: 'relatorios', title: 'Relatórios', sub: 'Curva ABC e giro', Icon: IconTrendingUp },
                 { id: 'compras', title: 'Compras', sub: 'Fornecedores', Icon: IconShoppingBag },
                 { id: 'pedidos', title: 'Pedidos', sub: 'Vitrine online', Icon: IconClipboardList, hasBadge: hasUnreadAdmin },
-                { id: 'servicos', title: 'Ordens de Serviço', sub: 'Agendamentos / OS', Icon: IconWrench, hasBadge: pendingServiceOrdersCount > 0 },
                 { id: 'suporte', title: 'Suporte e Falhas', sub: 'Chamados e erros', Icon: IconMessageCircle, hasBadge: totalOpenSupportAndIncidents > 0 },
                 { id: 'sistema', title: 'Sistema', sub: 'Busca e registros', Icon: IconSettings },
               ].map(({ id, title, sub, Icon, hasBadge }) => (
@@ -6051,11 +5979,11 @@ Tenha um dia incrível e cheio de alegrias!`);
                               className="btn-secondary"
                               disabled={isCancellingDealId === deal.id}
                               style={{ width: '100%', color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2', fontWeight: 700 }}
-                              onClick={() => handleApproveOrderCancellation(deal.id, null, false)}
+                              onClick={() => handleApproveOrderCancellation(deal.id, null)}
                             >
                               {isCancellingDealId === deal.id
-                                ? 'Cancelando...'
-                                : (deal.mpPaymentId ? 'Cancelar Pedido + Estornar Mercado Pago' : 'Cancelar Pedido e Devolver Estoque')}
+                                ? 'Processando...'
+                                : 'Analisar / Cancelar Pedido'}
                             </button>
                           )}
                         </div>
@@ -6863,15 +6791,15 @@ Tenha um dia incrível e cheio de alegrias!`);
                                   <button
                                     type="button"
                                     disabled={isCancellingDealId === tk.dealId}
-                                    onClick={() => handleApproveOrderCancellation(tk.dealId, tk, false)}
+                                    onClick={() => handleApproveOrderCancellation(tk.dealId, tk)}
                                     style={{
                                       background: '#dc2626', color: '#ffffff', border: 'none', borderRadius: '8px',
                                       padding: '0.45rem 0.85rem', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
                                     }}
                                   >
                                     {isCancellingDealId === tk.dealId
-                                      ? 'Cancelando e estornando...'
-                                      : (linkedDeal.mpPaymentId ? 'Aprovar Cancelamento + Estornar MP e Devolver Estoque' : 'Aprovar Cancelamento e Devolver Estoque')}
+                                      ? 'Processando...'
+                                      : 'Analisar e Responder Cancelamento'}
                                   </button>
                                 )}
                                 {dealAlreadyCancelled && (
@@ -7259,7 +7187,7 @@ Tenha um dia incrível e cheio de alegrias!`);
             </span>
             <input 
               type="text" 
-              placeholder="Buscar por nome, SKU, localização ou CT-e..." 
+              placeholder="Buscar por nome, SKU, localização ou lote..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
@@ -7329,18 +7257,11 @@ Tenha um dia incrível e cheio de alegrias!`);
                   </td>
                   <td>
                     <div style={{ fontWeight: 600, color: '#1e293b' }}>{item.location || '—'}</div>
-                    {(item.cteNumber || item.batchCode) && (
+                    {item.batchCode && (
                       <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
-                        {item.cteNumber && (
-                          <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#eef2ff', color: '#3730a3', padding: '1px 6px', borderRadius: '6px' }}>
-                            CT-e: {item.cteNumber.length > 14 ? `${item.cteNumber.slice(0, 10)}...${item.cteNumber.slice(-4)}` : item.cteNumber}
-                          </span>
-                        )}
-                        {item.batchCode && (
-                          <span style={{ fontSize: '0.68rem', fontWeight: 600, background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '6px' }}>
-                            Lote: {item.batchCode}
-                          </span>
-                        )}
+                        <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#eef2ff', color: '#3730a3', padding: '1px 6px', borderRadius: '6px' }}>
+                          Lote: {item.batchCode}
+                        </span>
                       </div>
                     )}
                   </td>
@@ -7427,7 +7348,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                     <div className="mobile-app-card-meta">
                       <span className="mobile-sku-chip">{item.sku}</span>
                       {item.location && <span>Local: {item.location}</span>}
-                      {item.cteNumber && <span style={{ color: '#4338ca', fontWeight: 700 }}>CT-e: {item.cteNumber.length > 12 ? `${item.cteNumber.slice(0, 8)}...${item.cteNumber.slice(-4)}` : item.cteNumber}</span>}
+                      {item.batchCode && <span style={{ color: '#4338ca', fontWeight: 700 }}>Lote: {item.batchCode}</span>}
                     </div>
                   </div>
                   <span className={`status-badge ${status.className}`}>{status.text}</span>
@@ -7523,7 +7444,7 @@ Tenha um dia incrível e cheio de alegrias!`);
                 <button className={movementFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('ALL')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>Todas</button>
                 <button className={movementFilter === 'ENTRADA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('ENTRADA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>↓ Entradas</button>
                 <button className={movementFilter === 'SAIDA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('SAIDA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>↑ Saídas</button>
-                <button className={movementFilter === 'TRANSFERENCIA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('TRANSFERENCIA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>⇄ Transferências / CT-e</button>
+                <button className={movementFilter === 'TRANSFERENCIA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('TRANSFERENCIA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>⇄ Transferências / Lote</button>
                 <button className={movementFilter === 'PERDA' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('PERDA')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>Perdas/Avarias</button>
                 <button className={movementFilter === 'CLIENTE' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMovementFilter('CLIENTE')} style={{ padding: '0.4rem 1rem', fontSize: '0.8rem' }}>Clientes (Vendas)</button>
               </div>
@@ -7561,36 +7482,16 @@ Tenha um dia incrível e cheio de alegrias!`);
                       <td>{m.quantity}</td>
                       <td>
                         <div>{m.reason}</div>
-                        {(m.fromLocation || m.toLocation || m.cteNumber || m.carrierName || m.batchCode) && (
+                        {(m.fromLocation || m.toLocation || m.batchCode) && (
                           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.25rem', alignItems: 'center' }}>
                             {m.fromLocation && m.toLocation && m.type === 'TRANSFERENCIA' && (
                               <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', padding: '1px 7px', borderRadius: '6px' }}>
                                 {m.fromLocation} → {m.toLocation}
                               </span>
                             )}
-                            {m.cteNumber && (
-                              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#eef2ff', color: '#3730a3', padding: '1px 7px', borderRadius: '6px' }}>
-                                CT-e: {m.cteNumber}
-                              </span>
-                            )}
-                            {m.cteNumber && String(m.cteNumber).replace(/\D/g, '').length === 44 && (
-                              <a
-                                href={`https://www.cte.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=cktLvUUKqh0=&chCTe=${String(m.cteNumber).replace(/\D/g, '')}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                style={{ fontSize: '0.72rem', fontWeight: 700, color: '#2563eb', textDecoration: 'underline' }}
-                              >
-                                Consultar SEFAZ
-                              </a>
-                            )}
                             {m.batchCode && (
-                              <span style={{ fontSize: '0.72rem', background: '#f1f5f9', color: '#475569', padding: '1px 7px', borderRadius: '6px' }}>
+                              <span style={{ fontSize: '0.72rem', fontWeight: 700, background: '#eef2ff', color: '#3730a3', padding: '1px 7px', borderRadius: '6px' }}>
                                 Lote: {m.batchCode}
-                              </span>
-                            )}
-                            {m.carrierName && (
-                              <span style={{ fontSize: '0.72rem', background: '#fff7ed', color: '#9a3412', padding: '1px 7px', borderRadius: '6px' }}>
-                                {m.carrierName}
                               </span>
                             )}
                           </div>
@@ -8679,6 +8580,76 @@ Tenha um dia incrível e cheio de alegrias!`);
                     </div>
                   </div>
                 </div>
+
+                {/* Calculadora de Frete por Distância (CEP -> km) */}
+                {(() => {
+                  const cfg = shippingCfgDraft || {
+                    storeZip: activeCompanyRecord?.storeZip || '64000-020',
+                    shippingBaseFee: activeCompanyRecord?.shippingBaseFee ?? 6,
+                    shippingPricePerKm: activeCompanyRecord?.shippingPricePerKm ?? 1.5,
+                    shippingMaxKm: activeCompanyRecord?.shippingMaxKm ?? 30,
+                    freeShippingAbove: activeCompanyRecord?.freeShippingAbove ?? 250,
+                  };
+                  const sample5km = Number(cfg.shippingBaseFee || 0) + 5 * Number(cfg.shippingPricePerKm || 0);
+                  return (
+                    <div style={{ marginTop: '1rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                        <div>
+                          <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>Calculadora de Frete por Distância (CEP → Km)</div>
+                          <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                            Quando o cliente digitar o CEP dele na loja, o servidor calcula a quilometragem real até o CEP da loja e aplica a sua tabela automaticamente.
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '0.76rem', fontWeight: 700, background: '#fff7ed', color: '#c2410c', padding: '0.25rem 0.65rem', borderRadius: '999px', border: '1px solid #fed7aa' }}>
+                          Exemplo 5 km: R$ {sample5km.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.65rem' }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label style={{ fontSize: '0.76rem' }}>CEP da Loja</label>
+                          <input type="text" maxLength={9} placeholder="64000-020" value={cfg.storeZip} onChange={e => setShippingCfgDraft({ ...cfg, storeZip: e.target.value })} style={{ background: '#fff' }} />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label style={{ fontSize: '0.76rem' }}>Taxa Base (R$)</label>
+                          <input type="number" step="0.50" min="0" value={cfg.shippingBaseFee} onChange={e => setShippingCfgDraft({ ...cfg, shippingBaseFee: Number(e.target.value) })} style={{ background: '#fff' }} />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label style={{ fontSize: '0.76rem' }}>Valor por Km (R$)</label>
+                          <input type="number" step="0.10" min="0" value={cfg.shippingPricePerKm} onChange={e => setShippingCfgDraft({ ...cfg, shippingPricePerKm: Number(e.target.value) })} style={{ background: '#fff' }} />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label style={{ fontSize: '0.76rem' }}>Raio Máximo (km)</label>
+                          <input type="number" min="1" value={cfg.shippingMaxKm} onChange={e => setShippingCfgDraft({ ...cfg, shippingMaxKm: Number(e.target.value) })} style={{ background: '#fff' }} />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label style={{ fontSize: '0.76rem' }}>Grátis acima de (R$)</label>
+                          <input type="number" step="1" min="0" value={cfg.freeShippingAbove} onChange={e => setShippingCfgDraft({ ...cfg, freeShippingAbove: Number(e.target.value) })} style={{ background: '#fff' }} />
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.75rem' }}>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={isSavingStorePrefs}
+                          style={{ padding: '0.5rem 1.05rem', fontSize: '0.82rem' }}
+                          onClick={async () => {
+                            await handleSaveStorePrefs({
+                              storeZip: String(cfg.storeZip || '').trim(),
+                              shippingBaseFee: Number(cfg.shippingBaseFee || 0),
+                              shippingPricePerKm: Number(cfg.shippingPricePerKm || 0),
+                              shippingMaxKm: Number(cfg.shippingMaxKm || 30),
+                              freeShippingAbove: Number(cfg.freeShippingAbove || 0),
+                            });
+                            setShippingCfgDraft(null);
+                            alert('Tabela de frete por distância salva! A calculadora da loja já está usando os novos valores.');
+                          }}
+                        >
+                          Salvar Tabela de Frete
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -10005,269 +9976,179 @@ Tenha um dia incrível e cheio de alegrias!`);
           </div>
         </div>
       )}
+      {/* Tela Dedicada de Cadastro de Novo Produto (Ampla em 2 Colunas — sem cardzinho apertado!) */}
       {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content glass-panel" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
-            <div className="modal-header">
-              <h2>Novo Produto</h2>
-              <button className="close-btn" onClick={() => setIsModalOpen(false)}>×</button>
-            </div>
-            <form onSubmit={handleAddItem}>
-              <div className="form-group">
-                <label>Nome do Produto</label>
-                <input 
-                  type="text" 
-                  required 
-                  value={newItem.name}
-                  onChange={e => setNewItem({...newItem, name: e.target.value})}
-                />
-              </div>
-              <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    SKU do Produto
-                    <button type="button" onClick={() => setSkuGenOpen(!skuGenOpen)} style={{ background: 'none', border: 'none', color: 'var(--primary-color)', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 'bold' }}>
-                      {skuGenOpen ? 'Ocultar Gerador' : '✨ Usar Gerador Automático'}
-                    </button>
-                  </label>
-                  <input 
-                    type="text" 
-                    required 
-                    value={newItem.sku}
-                    onChange={e => setNewItem({...newItem, sku: e.target.value.toUpperCase()})}
-                    placeholder="Digite ou gere o código do produto"
-                  />
-                  {skuGenOpen && (
-                    <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
-                      <h4 style={{ margin: '0 0 1rem 0', color: 'var(--text-primary)', fontSize: '0.9rem' }}>Gerador Inteligente de SKU</h4>
-                      
-                      <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
-                        <div style={{ flex: 1 }}>
-                          <label style={{ fontSize: '0.8rem' }}>Caracteres</label>
-                          <select value={skuGen.chars} onChange={e => setSkuGen({...skuGen, chars: parseInt(e.target.value)})} style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid #d1d5db' }}>
-                            <option value={2}>2</option>
-                            <option value={3}>3</option>
-                            <option value={4}>4</option>
-                            <option value={5}>5</option>
-                          </select>
-                        </div>
-                        <div style={{ flex: 1 }}>
-                          <label style={{ fontSize: '0.8rem' }}>Separador</label>
-                          <select value={skuGen.sep} onChange={e => setSkuGen({...skuGen, sep: e.target.value})} style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid #d1d5db' }}>
-                            <option value="">Nenhum</option>
-                            <option value="-">Hífen (-)</option>
-                            <option value="/">Barra (/)</option>
-                            <option value="_">Underline (_)</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-                        <div>
-                          <input type="text" placeholder="Nome (Ex: Caneca)" value={skuGen.name} onChange={e => setSkuGen({...skuGen, name: e.target.value})} style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid #d1d5db' }} />
-                        </div>
-                        <div>
-                          <input type="text" placeholder="Característica 01 (Ex: 310ml)" value={skuGen.char1} onChange={e => setSkuGen({...skuGen, char1: e.target.value})} style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid #d1d5db' }} />
-                        </div>
-                        <div>
-                          <input type="text" placeholder="Característica 02 (Ex: Vermelha)" value={skuGen.char2} onChange={e => setSkuGen({...skuGen, char2: e.target.value})} style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid #d1d5db' }} />
-                        </div>
-                        <div>
-                          <input type="text" placeholder="Característica 03 (Ex: Porcelana)" value={skuGen.char3} onChange={e => setSkuGen({...skuGen, char3: e.target.value})} style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid #d1d5db' }} />
-                        </div>
-                      </div>
-
-                      <button type="button" onClick={generateSku} style={{ marginTop: '1rem', width: '100%', padding: '0.75rem', backgroundColor: 'var(--primary-color)', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>
-                        Gerar e Aplicar Código
-                      </button>
-                    </div>
-                  )}
-                </div>
-              <div className="form-group">
-                <label>Categoria</label>
-                <select 
-                  value={newItem.category}
-                  onChange={e => setNewItem({...newItem, category: e.target.value})}
-                  style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--glass-border)' }}
-                >
-                  <option value="Tecnologia">Tecnologia</option>
-                  <option value="Casa e Móveis">Casa e Móveis</option>
-                  <option value="Eletrodomésticos">Eletrodomésticos</option>
-                  <option value="Esportes e Fitness">Esportes e Fitness</option>
-                  <option value="Ferramentas">Ferramentas</option>
-                  <option value="Supermercado">Supermercado</option>
-                  <option value="Veículos">Veículos</option>
-                  <option value="Construção">Construção</option>
-                  <option value="Indústria e Comércio">Indústria e Comércio</option>
-                  <option value="Outros">Outros</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label>Quantidade</label>
-                <input 
-                  type="number" 
-                  required 
-                  min="0"
-                  value={newItem.quantity}
-                  onChange={e => setNewItem({...newItem, quantity: e.target.value})}
-                />
-              </div>
-              <div className="form-group">
-                <label>Preço/Custo (R$)</label>
-                <input 
-                  type="number" 
-                  step="0.01"
-                  required 
-                  min="0"
-                  value={newItem.price}
-                  onChange={e => setNewItem({...newItem, price: e.target.value})}
-                />
-              </div>
-              <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-                <input 
-                  type="checkbox" 
-                  id="freeShipping"
-                  checked={newItem.freeShipping}
-                  onChange={e => setNewItem({...newItem, freeShipping: e.target.checked})}
-                  style={{ width: 'auto' }}
-                />
-                <label htmlFor="freeShipping" style={{ margin: 0 }}>Oferecer Frete Grátis</label>
-              </div>
-              
-              <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                <input 
-                  type="checkbox" 
-                  id="allowInstallments"
-                  checked={newItem.allowInstallments}
-                  onChange={e => setNewItem({...newItem, allowInstallments: e.target.checked})}
-                  style={{ width: 'auto' }}
-                />
-                <label htmlFor="allowInstallments" style={{ margin: 0 }}>Permitir Parcelamento?</label>
-              </div>
-              {newItem.allowInstallments && (
-                <div style={{ background: '#f5f5f5', padding: '1rem', borderRadius: '0.5rem', marginBottom: '1rem' }}>
-                  <div className="form-group">
-                    <label>Máximo de Parcelas</label>
-                    <input 
-                      type="number" 
-                      min="1" max="12"
-                      value={newItem.maxInstallments}
-                      onChange={e => setNewItem({...newItem, maxInstallments: Number(e.target.value)})}
-                    />
-                  </div>
-                  <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                    <input 
-                      type="checkbox" 
-                      id="hasInterest"
-                      checked={newItem.hasInterest}
-                      onChange={e => setNewItem({...newItem, hasInterest: e.target.checked})}
-                      style={{ width: 'auto' }}
-                    />
-                    <label htmlFor="hasInterest" style={{ margin: 0 }}>Cobrar Juros?</label>
-                  </div>
-                  {newItem.hasInterest && (
-                    <div className="form-group">
-                      <label>Taxa de Juros (%)</label>
-                      <input 
-                        type="number" 
-                        step="0.01"
-                        min="0"
-                        value={newItem.interestRate}
-                        onChange={e => setNewItem({...newItem, interestRate: Number(e.target.value)})}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="form-group">
-                <label>Fotos do Produto (Selecione 1 ou mais)</label>
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {newItem.imageUrls && newItem.imageUrls.map((url, idx) => (
-                    <img key={idx} src={url} alt={`Preview ${idx}`} style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '4px' }} />
-                  ))}
-                  {newItem.imageUrl && (!newItem.imageUrls || newItem.imageUrls.length === 0) && (
-                    <img src={newItem.imageUrl} alt="Preview" style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '4px' }} />
-                  )}
-                  <input 
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files);
-                      const urls = [];
-                      files.forEach(file => {
-                        const reader = new FileReader();
-                        reader.onloadend = () => {
-                          urls.push(reader.result);
-                          if(urls.length === files.length) {
-                            setNewItem(prev => { const newUrls = [...(prev.imageUrls || []), ...urls]; return {...prev, imageUrls: newUrls, imageUrl: newUrls[0]}; });
-                          }
-                        };
-                        reader.readAsDataURL(file);
-                      });
-                    }}
-                    style={{ flex: 1 }}
-                  />
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1200, background: '#f1f5f9', overflowY: 'auto', padding: '1rem 1rem 3rem' }}>
+          <form onSubmit={handleAddItem} style={{ maxWidth: '1120px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {/* Barra superior fixa */}
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '0.95rem 1.35rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', position: 'sticky', top: '0.5rem', zIndex: 10, boxShadow: '0 6px 20px rgba(15,23,42,0.06)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <button type="button" className="btn-secondary" onClick={() => setIsModalOpen(false)} style={{ padding: '0.48rem 0.9rem', fontSize: '0.84rem' }}>
+                  ← Voltar
+                </button>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>Cadastrar Novo Produto</h2>
+                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>Preencha os dados da peça, localização/lote, forma de recebimento e ficha técnica</div>
                 </div>
               </div>
-              <div className="form-group">
-                <label>Localização (Unidade / Setor / Corredor)</label>
-                <input 
-                  type="text" 
-                  required 
-                  placeholder="Ex: Matriz · Corredor A - Prateleira 2"
-                  value={newItem.location}
-                  onChange={e => setNewItem({...newItem, location: e.target.value})}
-                />
-                {Array.isArray(activeCompanyRecord?.serviceUnits) && activeCompanyRecord.serviceUnits.length > 0 && (
-                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
-                    {activeCompanyRecord.serviceUnits.map((u, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setNewItem(prev => ({ ...prev, location: u.name }))}
-                        style={{ padding: '0.2rem 0.55rem', fontSize: '0.72rem', borderRadius: '999px', border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', cursor: 'pointer', fontWeight: 600 }}
-                      >
-                        + {u.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.85rem 1rem', marginBottom: '0.9rem' }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.55rem' }}>Rastreabilidade e Transporte (CT-e / Lote — opcional)</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.65rem' }}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.78rem' }}>Nº ou Chave do CT-e</label>
-                    <input type="text" placeholder="Ex: 3526... (44 dígitos ou nº)" value={newItem.cteNumber} onChange={e => setNewItem({...newItem, cteNumber: e.target.value})} />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.78rem' }}>Lote / Rastreio</label>
-                    <input type="text" placeholder="Ex: LOTE-2026-01" value={newItem.batchCode} onChange={e => setNewItem({...newItem, batchCode: e.target.value})} />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.78rem' }}>Transportadora</label>
-                    <input type="text" placeholder="Ex: Jadlog / Frota Própria" value={newItem.carrierName} onChange={e => setNewItem({...newItem, carrierName: e.target.value})} />
-                  </div>
-                </div>
-              </div>
-              <div className="form-group">
-                <label>Prazo de Entrega (dias)</label>
-                <input 
-                  type="number" 
-                  min="0"
-                  required 
-                  value={newItem.deliveryDays}
-                  onChange={e => setNewItem({...newItem, deliveryDays: e.target.value})}
-                />
-              </div>
-              {renderProductSpecsAndServiceFields(newItem, setNewItem, 'new')}
-              <div className="form-actions">
+              <div style={{ display: 'flex', gap: '0.6rem' }}>
                 <button type="button" className="btn-secondary" onClick={() => setIsModalOpen(false)}>Cancelar</button>
                 <button type="submit" className="btn-primary">Salvar Produto</button>
               </div>
-            </form>
-          </div>
+            </div>
+
+            {/* Grade Ampla 2 Colunas */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.15rem', alignItems: 'start' }}>
+              {/* Coluna Esquerda: Dados Principais + Fotos + Localização e Lote */}
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1.35rem', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', color: '#0f172a', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.55rem' }}>1. Dados da Peça e Estoque</h3>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Nome do Produto</label>
+                  <input type="text" required placeholder="Ex: Kit Relação CG 160 / Pneu MTB Aro 29" value={newItem.name} onChange={e => setNewItem({...newItem, name: e.target.value})} />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      SKU
+                      <button type="button" onClick={() => setSkuGenOpen(!skuGenOpen)} style={{ background: 'none', border: 'none', color: 'var(--primary-color)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700 }}>
+                        {skuGenOpen ? 'Fechar' : '✨ Gerar'}
+                      </button>
+                    </label>
+                    <input type="text" required value={newItem.sku} onChange={e => setNewItem({...newItem, sku: e.target.value.toUpperCase()})} placeholder="Ex: MOT-007" />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Categoria</label>
+                    <select value={newItem.category} onChange={e => setNewItem({...newItem, category: e.target.value})} style={{ width: '100%', padding: '0.72rem', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
+                      <option value="Peças de Bicicleta">Peças de Bicicleta</option>
+                      <option value="Peças de Moto">Peças de Moto</option>
+                      <option value="Acessórios Moto/Bike">Acessórios Moto/Bike</option>
+                      <option value="Pneus e Câmaras">Pneus e Câmaras</option>
+                      <option value="Óleos e Lubrificantes">Óleos e Lubrificantes</option>
+                      <option value="Ferramentas">Ferramentas</option>
+                      <option value="Outros">Outros</option>
+                    </select>
+                  </div>
+                </div>
+
+                {skuGenOpen && (
+                  <div style={{ padding: '0.9rem', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                    <input type="text" placeholder="Nome (Ex: Pneu)" value={skuGen.name} onChange={e => setSkuGen({...skuGen, name: e.target.value})} style={{ padding: '0.48rem', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
+                    <input type="text" placeholder="Detalhe 1 (Ex: Aro29)" value={skuGen.char1} onChange={e => setSkuGen({...skuGen, char1: e.target.value})} style={{ padding: '0.48rem', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
+                    <input type="text" placeholder="Detalhe 2 (Ex: MTB)" value={skuGen.char2} onChange={e => setSkuGen({...skuGen, char2: e.target.value})} style={{ padding: '0.48rem', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
+                    <button type="button" onClick={generateSku} className="btn-primary" style={{ padding: '0.48rem', fontSize: '0.8rem' }}>Aplicar SKU</button>
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Preço de Venda (R$)</label>
+                    <input type="number" step="0.01" required min="0" value={newItem.price} onChange={e => setNewItem({...newItem, price: e.target.value})} />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Quantidade em Estoque</label>
+                    <input type="number" required min="0" value={newItem.quantity} onChange={e => setNewItem({...newItem, quantity: e.target.value})} />
+                  </div>
+                </div>
+
+                {/* Localização e Lote (Rastreabilidade limpa — sem CT-e/Transportadora) */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.9rem', display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: '0.7rem' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Localização (Setor / Corredor / Prateleira)</label>
+                    <input type="text" required placeholder="Ex: Corredor B2 - Prateleira 3" value={newItem.location} onChange={e => setNewItem({...newItem, location: e.target.value})} style={{ background: '#fff' }} />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Lote (Rastreabilidade)</label>
+                    <input type="text" placeholder="Ex: LOTE-2026-01" value={newItem.batchCode} onChange={e => setNewItem({...newItem, batchCode: e.target.value})} style={{ background: '#fff' }} />
+                  </div>
+                </div>
+
+                {/* Fotos */}
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Fotos do Produto (1 ou mais)</label>
+                  <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', background: '#f8fafc', padding: '0.75rem', borderRadius: '10px', border: '1px dashed #cbd5e1' }}>
+                    {(newItem.imageUrls || []).map((url, idx) => (
+                      <div key={idx} style={{ position: 'relative' }}>
+                        <img src={url} alt={`Preview ${idx}`} style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #cbd5e1' }} />
+                        <button type="button" onClick={() => setNewItem(prev => { const next = (prev.imageUrls || []).filter((_, i) => i !== idx); return { ...prev, imageUrls: next, imageUrl: next[0] || '' }; })} style={{ position: 'absolute', top: '-5px', right: '-5px', width: '18px', height: '18px', borderRadius: '50%', border: 'none', background: '#ef4444', color: '#fff', fontSize: '10px', cursor: 'pointer', fontWeight: 800 }}>×</button>
+                      </div>
+                    ))}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files);
+                        const urls = [];
+                        files.forEach(file => {
+                          const reader = new FileReader();
+                          reader.onloadend = () => {
+                            urls.push(reader.result);
+                            if (urls.length === files.length) {
+                              setNewItem(prev => { const newUrls = [...(prev.imageUrls || []), ...urls]; return { ...prev, imageUrls: newUrls, imageUrl: newUrls[0] }; });
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        });
+                      }}
+                      style={{ flex: 1 }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Coluna Direita: Recebimento (Entrega / Retirada na Loja) + Parcelamento + Ficha Técnica */}
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1.35rem', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', color: '#0f172a', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.55rem' }}>2. Entrega, Retirada e Ficha Técnica</h3>
+
+                {/* Recebimento do produto */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0f172a' }}>Como o cliente pode receber este produto?</div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: '#15803d' }}>
+                    <input type="checkbox" checked={newItem.allowPickup !== false} onChange={e => setNewItem(prev => ({ ...prev, allowPickup: e.target.checked, allowDelivery: !e.target.checked ? true : prev.allowDelivery }))} style={{ width: '17px', height: '17px' }} />
+                    <span>Disponível para Retirada na Loja (Grátis no balcão)</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: '#1e293b' }}>
+                    <input type="checkbox" checked={newItem.allowDelivery !== false} onChange={e => setNewItem(prev => ({ ...prev, allowDelivery: e.target.checked, allowPickup: !e.target.checked ? true : prev.allowPickup }))} style={{ width: '17px', height: '17px' }} />
+                    <span>Disponível para Entrega (frete calculado por CEP / distância)</span>
+                  </label>
+                  {newItem.allowDelivery !== false && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.82rem', color: '#475569', paddingLeft: '1.5rem' }}>
+                      <input type="checkbox" checked={newItem.freeShipping} onChange={e => setNewItem({...newItem, freeShipping: e.target.checked})} style={{ width: '16px', height: '16px' }} />
+                      <span>Oferecer Frete Grátis neste produto</span>
+                    </label>
+                  )}
+                </div>
+
+                {/* Parcelamento */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.85rem' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontWeight: 700, fontSize: '0.84rem' }}>
+                    <input type="checkbox" checked={newItem.allowInstallments} onChange={e => setNewItem({...newItem, allowInstallments: e.target.checked})} style={{ width: '16px', height: '16px' }} />
+                    <span>Permitir Parcelamento no Cartão</span>
+                  </label>
+                  {newItem.allowInstallments && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem', marginTop: '0.65rem' }}>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label style={{ fontSize: '0.78rem' }}>Máx. Parcelas</label>
+                        <input type="number" min="1" max="12" value={newItem.maxInstallments} onChange={e => setNewItem({...newItem, maxInstallments: Number(e.target.value)})} style={{ background: '#fff' }} />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', cursor: 'pointer' }}>
+                          <input type="checkbox" checked={newItem.hasInterest} onChange={e => setNewItem({...newItem, hasInterest: e.target.checked})} style={{ width: '15px', height: '15px' }} />
+                          <span>Com juros?</span>
+                        </label>
+                        {newItem.hasInterest && (
+                          <input type="number" step="0.01" min="0" placeholder="% juros" value={newItem.interestRate} onChange={e => setNewItem({...newItem, interestRate: Number(e.target.value)})} style={{ marginTop: '0.3rem', background: '#fff' }} />
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {renderProductSpecsAndServiceFields(newItem, setNewItem, 'new')}
+              </div>
+            </div>
+          </form>
         </div>
       )}
       {/* Modal: Registrar Avaria / Produto com Defeito */}
@@ -10453,176 +10334,126 @@ Tenha um dia incrível e cheio de alegrias!`);
         </div>
       )}
 
-      {/* Edit Modal (Ajuste Geral — layout limpo com cabeçalho e rodapé fixos + rolagem suave) */}
+      {/* Tela Dedicada de Edição / Ajuste Geral do Produto (Ampla em 2 Colunas — só Localização + Lote) */}
       {isEditModalOpen && editItem && (
-        <div className="modal-overlay" onClick={() => { setIsEditModalOpen(false); setEditItem(null); }}>
-          <div
-            className="modal-content glass-panel"
-            onClick={e => e.stopPropagation()}
-            style={{ maxWidth: '680px', maxHeight: '90vh', padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 0 }}
-          >
-            <div className="modal-header" style={{ padding: '1.15rem 1.5rem', borderBottom: '1px solid #e2e8f0', background: '#ffffff', flexShrink: 0, margin: 0 }}>
-              <div>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>Ajuste Geral do Produto</h2>
-                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>{editItem.name} · SKU {editItem.sku}</div>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1200, background: '#f1f5f9', overflowY: 'auto', padding: '1rem 1rem 3rem' }}>
+          <form onSubmit={handleEditSubmit} style={{ maxWidth: '1120px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '0.95rem 1.35rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', position: 'sticky', top: '0.5rem', zIndex: 10, boxShadow: '0 6px 20px rgba(15,23,42,0.06)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <button type="button" className="btn-secondary" onClick={() => { setIsEditModalOpen(false); setEditItem(null); }} style={{ padding: '0.48rem 0.9rem', fontSize: '0.84rem' }}>
+                  ← Voltar
+                </button>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>Editar Produto</h2>
+                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{editItem.name} · SKU {editItem.sku}</div>
+                </div>
               </div>
-              <button className="close-btn" onClick={() => { setIsEditModalOpen(false); setEditItem(null); }}>×</button>
+              <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: '9px', padding: '0.55rem 0.95rem', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem' }}
+                  onClick={async () => {
+                    if (window.confirm('Deseja realmente apagar este produto?')) {
+                      await handleDelete(editItem.id, true);
+                      setIsEditModalOpen(false);
+                      setEditItem(null);
+                    }
+                  }}
+                >
+                  Apagar Produto
+                </button>
+                <button type="submit" className="btn-primary">Salvar Alterações</button>
+              </div>
             </div>
-            <form onSubmit={handleEditSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-              <div style={{ flex: 1, overflowY: 'auto', padding: '1.25rem 1.5rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.9rem' }}>
-                <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.15rem', alignItems: 'start' }}>
+              {/* Coluna Esquerda */}
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1.35rem', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', color: '#0f172a', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.55rem' }}>1. Dados Principais, Localização e Lote</h3>
+                <div className="form-group" style={{ marginBottom: 0 }}>
                   <label>Nome do Produto</label>
                   <input type="text" required value={editFormData.name} onChange={e => setEditFormData({...editFormData, name: e.target.value})} />
                 </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>SKU (Código)</label>
-                  <input type="text" required value={editFormData.sku} onChange={e => setEditFormData({...editFormData, sku: e.target.value})} />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Categoria</label>
-                  <input type="text" required value={editFormData.category} onChange={e => setEditFormData({...editFormData, category: e.target.value})} />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Preço (R$)</label>
-                  <input type="number" step="0.01" required min="0" value={editFormData.price} onChange={e => setEditFormData({...editFormData, price: e.target.value})} />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Quantidade em Estoque</label>
-                  <input type="number" required min="0" value={editFormData.quantity} onChange={e => setEditFormData({...editFormData, quantity: e.target.value})} />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Prazo de Entrega (dias)</label>
-                  <input type="number" min="0" required value={editFormData.deliveryDays} onChange={e => setEditFormData({...editFormData, deliveryDays: e.target.value})} />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                  <label>Frete Grátis</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontWeight: 600, fontSize: '0.86rem', color: '#334155', marginTop: '0.2rem' }}>
-                    <input type="checkbox" checked={editFormData.freeShipping} onChange={e => setEditFormData({...editFormData, freeShipping: e.target.checked})} style={{ width: '18px', height: '18px' }} />
-                    <span>Sim, oferecer frete grátis</span>
-                  </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>SKU (Código)</label>
+                    <input type="text" required value={editFormData.sku} onChange={e => setEditFormData({...editFormData, sku: e.target.value})} />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Categoria</label>
+                    <input type="text" required value={editFormData.category} onChange={e => setEditFormData({...editFormData, category: e.target.value})} />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Preço (R$)</label>
+                    <input type="number" step="0.01" required min="0" value={editFormData.price} onChange={e => setEditFormData({...editFormData, price: e.target.value})} />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Quantidade em Estoque</label>
+                    <input type="number" required min="0" value={editFormData.quantity} onChange={e => setEditFormData({...editFormData, quantity: e.target.value})} />
+                  </div>
                 </div>
 
-                {/* Localização, Troca de Localidade e Rastreabilidade (CT-e / Lote) */}
-                <div style={{ gridColumn: '1 / -1', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '1rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
-                  <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
-                    <div>
-                      <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Localização e Rastreabilidade (Troca de Localidade / CT-e)</div>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Ao alterar a localização ou informar um CT-e, a transferência fica registrada no Histórico de Movimentações.</div>
+                {/* Localização e Lote (Rastreabilidade limpa) */}
+                <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>Localização e Lote (Troca de Localidade)</div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Ao mudar a localização ou o lote, o sistema registra automaticamente uma transferência no Histórico.</div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: '0.7rem' }}>
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label>Localização Atual / Nova Localização</label>
+                      <input type="text" placeholder="Ex: Prateleira B2 · Loja Centro" value={editFormData.location} onChange={e => setEditFormData({...editFormData, location: e.target.value})} style={{ background: '#fff' }} />
                     </div>
-                    {editFormData.cteNumber && String(editFormData.cteNumber).replace(/\D/g, '').length === 44 && (
-                      <a
-                        href={`https://www.cte.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=cktLvUUKqh0=&chCTe=${String(editFormData.cteNumber).replace(/\D/g, '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ fontSize: '0.75rem', fontWeight: 700, color: '#2563eb', textDecoration: 'underline' }}
-                      >
-                        Consultar CT-e na SEFAZ
-                      </a>
-                    )}
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label>Lote</label>
+                      <input type="text" placeholder="Ex: LOTE-2026-A" value={editFormData.batchCode} onChange={e => setEditFormData({...editFormData, batchCode: e.target.value})} style={{ background: '#fff' }} />
+                    </div>
                   </div>
-
-                  <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
-                    <label>Localização Atual / Nova Localização (Unidade, Setor ou Prateleira)</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Unidade Centro · Prateleira B2"
-                      value={editFormData.location}
-                      onChange={e => setEditFormData({...editFormData, location: e.target.value})}
-                    />
-                    {Array.isArray(activeCompanyRecord?.serviceUnits) && activeCompanyRecord.serviceUnits.length > 0 && (
-                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
-                        {activeCompanyRecord.serviceUnits.map((u, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => setEditFormData(prev => ({ ...prev, location: u.name }))}
-                            style={{ padding: '0.2rem 0.55rem', fontSize: '0.72rem', borderRadius: '999px', border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', cursor: 'pointer', fontWeight: 600 }}
-                          >
-                            Mover para: {u.name}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
                   {String(editFormData.location || '').trim().toLowerCase() !== String(editItem.location || '').trim().toLowerCase() && (
-                    <div style={{ gridColumn: '1 / -1', background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: '9px', padding: '0.65rem 0.85rem', fontSize: '0.79rem', color: '#3730a3', lineHeight: 1.45 }}>
-                      <strong>Troca de localidade detectada:</strong> <em>{editItem.location || 'Não informada'}</em> → <strong>{editFormData.location || 'Não informada'}</strong>. Ao salvar, será gravada uma <strong>TRANSFERÊNCIA</strong> automática para rastreabilidade.
+                    <div style={{ background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: '9px', padding: '0.65rem 0.85rem', fontSize: '0.79rem', color: '#3730a3' }}>
+                      <strong>Troca de localidade detectada:</strong> <em>{editItem.location || 'Não informada'}</em> → <strong>{editFormData.location || 'Não informada'}</strong>.
                     </div>
                   )}
-
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label>Número ou Chave do CT-e</label>
-                    <input
-                      type="text"
-                      placeholder="Nº do CT-e ou Chave 44 dígitos"
-                      value={editFormData.cteNumber}
-                      onChange={e => setEditFormData({...editFormData, cteNumber: e.target.value})}
-                    />
+                    <label>Motivo / Observação da Troca (opcional)</label>
+                    <input type="text" placeholder="Ex: Mudança de prateleira / reposição no balcão" value={editFormData.transferReason} onChange={e => setEditFormData({...editFormData, transferReason: e.target.value})} style={{ background: '#fff' }} />
                   </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label>Lote / Código de Rastreio</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: LOTE-2026-A / BR123..."
-                      value={editFormData.batchCode}
-                      onChange={e => setEditFormData({...editFormData, batchCode: e.target.value})}
-                    />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label>Transportadora / Responsável</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Frota Própria / Correios"
-                      value={editFormData.carrierName}
-                      onChange={e => setEditFormData({...editFormData, carrierName: e.target.value})}
-                    />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label>Motivo / Observação da Troca</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Transferência para filial / reposição"
-                      value={editFormData.transferReason}
-                      onChange={e => setEditFormData({...editFormData, transferReason: e.target.value})}
-                    />
-                  </div>
-
                   {Array.isArray(editItem.locationHistory) && editItem.locationHistory.length > 0 && (
-                    <div style={{ gridColumn: '1 / -1', borderTop: '1px dashed #cbd5e1', paddingTop: '0.65rem' }}>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#475569', marginBottom: '0.4rem', textTransform: 'uppercase' }}>
-                        Histórico de Rastreabilidade deste Produto ({editItem.locationHistory.length})
+                    <div style={{ borderTop: '1px dashed #cbd5e1', paddingTop: '0.65rem' }}>
+                      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#475569', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                        Histórico de Localidades ({editItem.locationHistory.length})
                       </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '120px', overflowY: 'auto' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', maxHeight: '120px', overflowY: 'auto' }}>
                         {editItem.locationHistory.slice(0, 8).map((h, i) => (
-                          <div key={i} style={{ fontSize: '0.76rem', color: '#334155', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '7px', padding: '0.4rem 0.65rem' }}>
+                          <div key={i} style={{ fontSize: '0.75rem', color: '#334155', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '7px', padding: '0.38rem 0.65rem' }}>
                             <strong>{h.fromLocation} → {h.toLocation}</strong>
-                            {h.cteNumber ? ` · CT-e: ${h.cteNumber}` : ''}
-                            {h.carrierName ? ` · ${h.carrierName}` : ''}
+                            {h.batchCode ? ` · Lote: ${h.batchCode}` : ''}
                             {h.reason ? ` · ${h.reason}` : ''}
-                            <span style={{ color: '#64748b' }}> ({h.date ? new Date(h.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''} · {h.user || 'Equipe'})</span>
+                            <span style={{ color: '#64748b' }}> ({h.date ? new Date(h.date).toLocaleDateString('pt-BR') : ''})</span>
                           </div>
                         ))}
                       </div>
                     </div>
                   )}
                 </div>
-                <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+
+                {/* Fotos */}
+                <div className="form-group" style={{ marginBottom: 0 }}>
                   <label>Fotos do Produto</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', flexWrap: 'wrap', background: '#f8fafc', padding: '0.75rem', borderRadius: '10px', border: '1px dashed #cbd5e1' }}>
                     {(editFormData.imageUrls || []).map((url, i) => (
                       <div key={i} style={{ position: 'relative' }}>
-                        <img src={url} alt={`Preview ${i}`} style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0' }} />
+                        <img src={url} alt={`Preview ${i}`} style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #cbd5e1' }} />
                         <button type="button" onClick={() => setEditFormData(prev => ({...prev, imageUrls: prev.imageUrls.filter((_, idx) => idx !== i), imageUrl: prev.imageUrls.length > 1 && i === 0 ? prev.imageUrls[1] : (prev.imageUrls.length === 1 ? '' : prev.imageUrl)}))} style={{ position: 'absolute', top: '-5px', right: '-5px', background: '#ef4444', color: 'white', border: 'none', borderRadius: '50%', width: '19px', height: '19px', cursor: 'pointer', fontSize: '10px', fontWeight: 800 }}>×</button>
                       </div>
                     ))}
                     {editFormData.imageUrl && (!editFormData.imageUrls || editFormData.imageUrls.length === 0) && (
                       <div style={{ position: 'relative' }}>
-                        <img src={editFormData.imageUrl} alt="Preview" style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0' }} />
+                        <img src={editFormData.imageUrl} alt="Preview" style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #cbd5e1' }} />
                         <button type="button" onClick={() => setEditFormData(prev => ({...prev, imageUrl: ''}))} style={{ position: 'absolute', top: '-5px', right: '-5px', background: '#ef4444', color: 'white', border: 'none', borderRadius: '50%', width: '19px', height: '19px', cursor: 'pointer', fontSize: '10px', fontWeight: 800 }}>×</button>
                       </div>
                     )}
-                    <input 
+                    <input
                       type="file"
                       accept="image/*"
                       multiple
@@ -10633,42 +10464,156 @@ Tenha um dia incrível e cheio de alegrias!`);
                           const reader = new FileReader();
                           reader.onloadend = () => {
                             urls.push(reader.result);
-                            if(urls.length === files.length) {
-                              setEditFormData(prev => { 
-                                const newUrls = [...(prev.imageUrls || []), ...urls]; 
-                                return {...prev, imageUrls: newUrls, imageUrl: newUrls[0]}; 
+                            if (urls.length === files.length) {
+                              setEditFormData(prev => {
+                                const newUrls = [...(prev.imageUrls || []), ...urls];
+                                return { ...prev, imageUrls: newUrls, imageUrl: newUrls[0] };
                               });
                             }
                           };
                           reader.readAsDataURL(file);
                         });
                       }}
-                      style={{ flex: 1, padding: '0.5rem', border: '1px solid var(--glass-border)', borderRadius: '8px', background: '#f8fafc' }}
+                      style={{ flex: 1 }}
                     />
                   </div>
+                </div>
+              </div>
+
+              {/* Coluna Direita */}
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1.35rem', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', color: '#0f172a', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.55rem' }}>2. Entrega, Retirada e Ficha Técnica</h3>
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0f172a' }}>Opções de Recebimento deste Produto</div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: '#15803d' }}>
+                    <input type="checkbox" checked={editFormData.allowPickup !== false} onChange={e => setEditFormData(prev => ({ ...prev, allowPickup: e.target.checked, allowDelivery: !e.target.checked ? true : prev.allowDelivery }))} style={{ width: '17px', height: '17px' }} />
+                    <span>Disponível para Retirada na Loja (Grátis)</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: '#1e293b' }}>
+                    <input type="checkbox" checked={editFormData.allowDelivery !== false} onChange={e => setEditFormData(prev => ({ ...prev, allowDelivery: e.target.checked, allowPickup: !e.target.checked ? true : prev.allowPickup }))} style={{ width: '17px', height: '17px' }} />
+                    <span>Disponível para Entrega (frete calculado por CEP / distância)</span>
+                  </label>
+                  {editFormData.allowDelivery !== false && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.82rem', color: '#475569', paddingLeft: '1.5rem' }}>
+                      <input type="checkbox" checked={editFormData.freeShipping} onChange={e => setEditFormData({...editFormData, freeShipping: e.target.checked})} style={{ width: '16px', height: '16px' }} />
+                      <span>Oferecer Frete Grátis neste produto</span>
+                    </label>
+                  )}
                 </div>
 
                 {renderProductSpecsAndServiceFields(editFormData, setEditFormData, 'edit')}
               </div>
-
-              <div className="form-actions" style={{ padding: '0.95rem 1.5rem', borderTop: '1px solid #e2e8f0', background: '#f8fafc', flexShrink: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', margin: 0 }}>
-                <button type="button" style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: '9px', padding: '0.6rem 1.05rem', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem' }} onClick={async () => {
-                  if (window.confirm("Deseja realmente apagar este produto?")) {
-                    await handleDelete(editItem.id, true);
-                    setIsEditModalOpen(false);
-                    setEditItem(null);
-                  }
-                }}>Apagar Produto</button>
-                
-                <div style={{ display: 'flex', gap: '0.65rem' }}>
-                  <button type="button" className="btn-secondary" onClick={() => { setIsEditModalOpen(false); setEditItem(null); }}>Cancelar</button>
-                  <button type="submit" className="btn-primary">Salvar Alterações</button>
-                </div>
-              </div>
-            </form>
-          </div>
+            </div>
+          </form>
         </div>
       )}
+
+      {/* Modal: Revisão Manual e Segura de Cancelamento (NUNCA estorna sem confirmação explícita da loja!) */}
+      {cancelReviewModal && (() => {
+        const linkedDeal = deals.find(d => d.id === cancelReviewModal.dealId);
+        const hasMpPayment = Boolean(linkedDeal?.mpPaymentId || cancelReviewModal.ticket?.dealMpPaymentId);
+        return (
+          <div className="modal-overlay" style={{ zIndex: 1300 }} onClick={() => !cancelReviewModal.submitting && setCancelReviewModal(null)}>
+            <div className="modal-content glass-panel" style={{ maxWidth: '540px', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+              <div className="modal-header">
+                <h2 style={{ margin: 0, fontSize: '1.12rem', color: '#0f172a' }}>Analisar Solicitação de Cancelamento</h2>
+                <button className="close-btn" disabled={cancelReviewModal.submitting} onClick={() => setCancelReviewModal(null)}>×</button>
+              </div>
+
+              <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '0.8rem 0.95rem', marginBottom: '0.9rem', fontSize: '0.82rem', color: '#92400e', lineHeight: 1.45 }}>
+                <strong>Proteção Financeira:</strong> nenhum reembolso é feito automaticamente. Converse com o cliente no <strong>Chat do Pedido</strong>, verifique a situação da peça e escolha abaixo se deseja aprovar ou recusar.
+              </div>
+
+              {linkedDeal && (
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.85rem 1rem', marginBottom: '0.9rem', fontSize: '0.84rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <strong>Pedido #{String(linkedDeal.id).slice(-6)} · {linkedDeal.client}</strong>
+                    <strong style={{ color: '#ea580c' }}>R$ {Number(linkedDeal.value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.25rem' }}>
+                    Pagamento: {linkedDeal.paymentMethod || '—'} · Status: {linkedDeal.shippingStatus || linkedDeal.status}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ marginTop: '0.6rem', padding: '0.38rem 0.75rem', fontSize: '0.78rem', fontWeight: 700 }}
+                    onClick={() => {
+                      const targetId = linkedDeal.id;
+                      setCancelReviewModal(null);
+                      setInternalChat({ dealId: targetId, msg: '' });
+                    }}
+                  >
+                    Abrir Chat do Pedido para conversar antes
+                  </button>
+                </div>
+              )}
+
+              <div className="form-group" style={{ marginBottom: '0.9rem' }}>
+                <label style={{ fontWeight: 700, fontSize: '0.84rem' }}>Resposta / Parecer oficial da loja para o cliente *</label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Ex: Confirmamos a devolução da peça intacta no balcão, cancelamento aprovado e reembolso combinado."
+                  value={cancelReviewModal.responseText}
+                  onChange={e => setCancelReviewModal(prev => ({ ...prev, responseText: e.target.value }))}
+                  style={{ width: '100%', padding: '0.65rem 0.8rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.86rem', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              {hasMpPayment && (
+                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '0.85rem 0.95rem', marginBottom: '1rem' }}>
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 700, color: '#991b1b' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(cancelReviewModal.doMpRefund)}
+                      onChange={e => setCancelReviewModal(prev => ({ ...prev, doMpRefund: e.target.checked, confirmWord: '' }))}
+                      style={{ width: '17px', height: '17px', marginTop: '2px' }}
+                    />
+                    <span>Acionar estorno online no Mercado Pago agora (desmarcado por padrão — só marque se quiser devolver o dinheiro imediatamente pela API)</span>
+                  </label>
+                  {cancelReviewModal.doMpRefund && (
+                    <div style={{ marginTop: '0.6rem' }}>
+                      <label style={{ display: 'block', fontSize: '0.76rem', color: '#7f1d1d', marginBottom: '0.25rem', fontWeight: 700 }}>
+                        Digite <strong>ESTORNAR</strong> para confirmar a devolução financeira:
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="ESTORNAR"
+                        value={cancelReviewModal.confirmWord}
+                        onChange={e => setCancelReviewModal(prev => ({ ...prev, confirmWord: e.target.value }))}
+                        style={{ width: '100%', padding: '0.48rem 0.7rem', borderRadius: '8px', border: '1px solid #f87171', fontSize: '0.84rem', background: '#fff' }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.55rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={cancelReviewModal.submitting}
+                  onClick={() => handleSubmitCancelDecision('reject')}
+                  style={{ fontSize: '0.82rem', fontWeight: 700, color: '#1d4ed8', borderColor: '#bfdbfe', background: '#eff6ff' }}
+                >
+                  Recusar (Manter Pedido Ativo)
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={cancelReviewModal.submitting}
+                  onClick={() => handleSubmitCancelDecision('approve')}
+                  style={{ background: '#dc2626', fontSize: '0.82rem', fontWeight: 700 }}
+                >
+                  {cancelReviewModal.submitting
+                    ? 'Processando...'
+                    : (cancelReviewModal.doMpRefund ? 'Aprovar Cancelamento + Estornar MP' : 'Aprovar Cancelamento e Devolver Estoque')}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Modal: Nova Ordem de Serviço Presencial (salva cliente na hora) */}
       {isNewServiceOrderModalOpen && (
